@@ -1,179 +1,218 @@
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using AkilliAsistan.Core.Enums;
 using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Desktop.Controls;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Services.Interfaces;
-using DevExpress.Utils;
+using DevExpress.Utils.Svg;
 using DevExpress.XtraEditors;
-using DevExpress.XtraGrid;
-using DevExpress.XtraGrid.Views.Base;
-using DevExpress.XtraGrid.Views.Grid;
 
 namespace AkilliAsistan.Desktop.Views;
 
 /// <summary>
-/// Aşama 4 örnek ekranı: Genel Bakış (Dashboard).
-/// Merkezi Design System kurallarıyla KPI kartları, günün dersleri, devamsızlık özeti ve yaklaşan etkinlikleri gösterir.
+/// Çift temalı (Açık & Koyu) modern Genel Bakış ekranı.
 /// </summary>
 public sealed class DashboardView : XtraUserControl
 {
     private readonly IUserSession _session;
     private readonly IDashboardService? _dashboardService;
     private readonly ICourseService? _courseService;
+    private readonly IScheduleService? _scheduleService;
+
+    private readonly TableLayoutPanel _root;
+    private readonly TableLayoutPanel _kpiRow;
+    private readonly TableLayoutPanel _bodyRow;
+    private readonly TableLayoutPanel _leftColumn;
+    private readonly TableLayoutPanel _rightColumn;
 
     private readonly KpiCardControl _todayLessonsCard;
-    private readonly KpiCardControl _pendingAttendanceCard;
-    private readonly KpiCardControl _riskyCoursesCard;
-    private readonly KpiCardControl _upcomingItemsCard;
+    private readonly KpiCardControl _upcomingExamsCard;
+    private readonly KpiCardControl _pendingAssignmentsCard;
+    private readonly KpiCardControl _attendanceRateCard;
 
-    private readonly LabelControl _todayDateLabel;
-    private readonly LabelControl _previewBannerLabel;
+    private readonly DailyTimelineControl _timelineControl;
+    private readonly WeeklySummaryStripControl _weeklyStrip;
+    private readonly CompactListCardControl _examsCard;
+    private readonly CompactListCardControl _notificationsCard;
+    private readonly StudySuggestionCard _suggestionCard;
 
-    private readonly GridControl _todayGrid;
-    private readonly GridView _todayGridView;
-    private readonly GridControl _absenceGrid;
-    private readonly GridView _absenceGridView;
-    private readonly GridControl _upcomingGrid;
-    private readonly GridView _upcomingGridView;
+    public event EventHandler<string>? NavigationRequested;
 
     public DashboardView(
         IUserSession session,
         IDashboardService? dashboardService = null,
-        ICourseService? courseService = null)
+        ICourseService? courseService = null,
+        IScheduleService? scheduleService = null)
     {
         _session = session;
         _dashboardService = dashboardService;
         _courseService = courseService;
+        _scheduleService = scheduleService;
 
         Dock = DockStyle.Fill;
-        BackColor = ThemePalette.PageBackground;
-        Padding = new Padding(ThemeSpacing.OuterMargin);
+        Padding = new Padding(ThemeSpacing.OuterMargin, 8, ThemeSpacing.OuterMargin, ThemeSpacing.OuterMargin);
 
-        var root = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            BackColor = ThemePalette.PageBackground,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
-        };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 22f));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 128f));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-
-        // İnce durum satırı
-        _previewBannerLabel = new LabelControl
-        {
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None
-        };
-        _previewBannerLabel.Appearance.Font = ThemeTypography.Caption;
-        _previewBannerLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
-        _previewBannerLabel.Appearance.Options.UseFont = true;
-        _previewBannerLabel.Appearance.Options.UseForeColor = true;
-        _previewBannerLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-        root.Controls.Add(_previewBannerLabel, 0, 0);
-
-        // 4 KPI Kartı satırı
-        var kpiRow = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 4,
-            RowCount = 1,
-            BackColor = ThemePalette.PageBackground,
-            Margin = new Padding(0, ThemeSpacing.Unit, 0, ThemeSpacing.ItemGap),
-            Padding = Padding.Empty
-        };
-        for (int i = 0; i < 4; i++)
-        {
-            kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        }
-        kpiRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-
-        _todayLessonsCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
-        _pendingAttendanceCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
-        _riskyCoursesCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
-        _upcomingItemsCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = Padding.Empty };
-
-        kpiRow.Controls.Add(_todayLessonsCard, 0, 0);
-        kpiRow.Controls.Add(_pendingAttendanceCard, 1, 0);
-        kpiRow.Controls.Add(_riskyCoursesCard, 2, 0);
-        kpiRow.Controls.Add(_upcomingItemsCard, 3, 0);
-        root.Controls.Add(kpiRow, 0, 1);
-
-        // Alt 2 sütunlu alan (%56 sol / %44 sağ)
-        var mainGrid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = ThemePalette.PageBackground,
-            Margin = Padding.Empty,
-            Padding = Padding.Empty
-        };
-        mainGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56f));
-        mainGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44f));
-        mainGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-
-        // Sol kart: Bugünün Ders Programı
-        (_todayGrid, _todayGridView) = CreateStyledGrid();
-        _todayGridView.CustomDrawCell += TodayGridView_CustomDrawCell;
-
-        _todayDateLabel = CreateRightAccessory(DateTime.Now.ToString("dd MMMM yyyy, dddd", new CultureInfo("tr-TR")));
-        var todayCard = BuildSectionCard("Bugünün Ders Programı", _todayDateLabel, _todayGrid);
-        todayCard.Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0);
-
-        // Sağ sütun: Üstte Devamsızlık Durumu (%56), Altta Yaklaşan Sınavlar & Ödevler (%44)
-        var rightStack = new TableLayoutPanel
+        _root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 2,
-            BackColor = ThemePalette.PageBackground,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        rightStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        rightStack.RowStyles.Add(new RowStyle(SizeType.Percent, 56f));
-        rightStack.RowStyles.Add(new RowStyle(SizeType.Percent, 44f));
+        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104f));
+        _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        (_absenceGrid, _absenceGridView) = CreateStyledGrid();
-        _absenceGridView.CustomDrawCell += AbsenceGridView_CustomDrawCell;
+        // 1) Üst 4 KPI Kartı
+        _kpiRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 4,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap),
+            Padding = Padding.Empty
+        };
+        for (int i = 0; i < 4; i++)
+        {
+            _kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+        }
+        _kpiRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        var absenceSub = CreateRightAccessory("1 oturum = 1 devamsızlık");
-        var absenceCard = BuildSectionCard("Devamsızlık Durumu", absenceSub, _absenceGrid);
-        absenceCard.Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap);
+        _todayLessonsCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
+        _upcomingExamsCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
+        _pendingAssignmentsCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
+        _attendanceRateCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = Padding.Empty };
 
-        (_upcomingGrid, _upcomingGridView) = CreateStyledGrid();
-        _upcomingGridView.CustomDrawCell += UpcomingGridView_CustomDrawCell;
+        _todayLessonsCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "schedule");
+        _upcomingExamsCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "exams");
+        _pendingAssignmentsCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "assignments");
+        _attendanceRateCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
 
-        var upcomingSub = CreateRightAccessory("Önümüzdeki 14 gün");
-        var upcomingCard = BuildSectionCard("Yaklaşan Sınav ve Ödevler", upcomingSub, _upcomingGrid);
-        upcomingCard.Margin = Padding.Empty;
+        _kpiRow.Controls.Add(_todayLessonsCard, 0, 0);
+        _kpiRow.Controls.Add(_upcomingExamsCard, 1, 0);
+        _kpiRow.Controls.Add(_pendingAssignmentsCard, 2, 0);
+        _kpiRow.Controls.Add(_attendanceRateCard, 3, 0);
+        _root.Controls.Add(_kpiRow, 0, 0);
 
-        rightStack.Controls.Add(absenceCard, 0, 0);
-        rightStack.Controls.Add(upcomingCard, 0, 1);
+        // 2) Alt 2 Sütun (%62 Sol / %38 Sağ)
+        _bodyRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        _bodyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62f));
+        _bodyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38f));
+        _bodyRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        mainGrid.Controls.Add(todayCard, 0, 0);
-        mainGrid.Controls.Add(rightStack, 1, 0);
-        root.Controls.Add(mainGrid, 0, 2);
+        // Sol Sütun: Bugünkü Ders Programı (%63) + Haftalık Program Özeti (%37)
+        _leftColumn = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0),
+            Padding = Padding.Empty
+        };
+        _leftColumn.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        _leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 63f));
+        _leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 37f));
 
-        Controls.Add(root);
+        _timelineControl = new DailyTimelineControl
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap)
+        };
+        _timelineControl.ViewAllClicked += (_, _) => NavigationRequested?.Invoke(this, "schedule");
 
-        ConfigureTodayGridColumns();
-        ConfigureAbsenceGridColumns();
-        ConfigureUpcomingGridColumns();
+        _weeklyStrip = new WeeklySummaryStripControl
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+
+        _leftColumn.Controls.Add(_timelineControl, 0, 0);
+        _leftColumn.Controls.Add(_weeklyStrip, 0, 1);
+
+        // Sağ Sütun: Yaklaşan Sınavlar (%38) + Bildirimler (%37) + Haftalık Çalışma Önerisi (%25)
+        _rightColumn = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        _rightColumn.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 38f));
+        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 37f));
+        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
+
+        _examsCard = new CompactListCardControl
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap)
+        };
+        _examsCard.ViewAllClicked += (_, _) => NavigationRequested?.Invoke(this, "exams");
+
+        _notificationsCard = new CompactListCardControl
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap)
+        };
+        _notificationsCard.ViewAllClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
+
+        _suggestionCard = new StudySuggestionCard
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+        _suggestionCard.DetailsClicked += (_, _) => NavigationRequested?.Invoke(this, "ai-import");
+
+        _rightColumn.Controls.Add(_examsCard, 0, 0);
+        _rightColumn.Controls.Add(_notificationsCard, 0, 1);
+        _rightColumn.Controls.Add(_suggestionCard, 0, 2);
+
+        _bodyRow.Controls.Add(_leftColumn, 0, 0);
+        _bodyRow.Controls.Add(_rightColumn, 1, 0);
+        _root.Controls.Add(_bodyRow, 0, 1);
+
+        Controls.Add(_root);
+
+        ApplyTheme();
         LoadPreviewData();
+        ThemePalette.ThemeChanged += OnThemeChanged;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            ThemePalette.ThemeChanged -= OnThemeChanged;
+        }
+        base.Dispose(disposing);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
+
+    private void ApplyTheme()
+    {
+        var bg = ThemePalette.PageBackground;
+        BackColor = bg;
+        _root.BackColor = bg;
+        _kpiRow.BackColor = bg;
+        _bodyRow.BackColor = bg;
+        _leftColumn.BackColor = bg;
+        _rightColumn.BackColor = bg;
     }
 
     public async Task RefreshDataAsync()
     {
-        _todayDateLabel.Text = DateTime.Now.ToString("dd MMMM yyyy, dddd", new CultureInfo("tr-TR"));
-
-        if (!_session.IsAuthenticated || _dashboardService is null || _courseService is null)
+        if (!_session.IsAuthenticated || _dashboardService is null || _courseService is null || _scheduleService is null)
         {
             LoadPreviewData();
             return;
@@ -183,221 +222,270 @@ public sealed class DashboardView : XtraUserControl
         var now = DateTime.Now;
         var summary = await _dashboardService.GetSummaryAsync(userId, now);
         var courses = await _courseService.GetAllForUserAsync(userId);
+        var weeklySlots = await _scheduleService.GetWeeklyScheduleAsync(userId);
 
-        _previewBannerLabel.Text = $"Hoş geldiniz, {_session.CurrentUserFullName} — Neon PostgreSQL verileri güncel.";
+        int totalAttended = courses.Sum(c => c.Stats.AttendedCount);
+        int totalAbsent = courses.Sum(c => c.Stats.AbsentCount);
+        double rate = (totalAttended + totalAbsent) > 0
+            ? Math.Round(totalAttended * 100.0 / (totalAttended + totalAbsent), 0)
+            : 100;
 
-        _todayLessonsCard.SetData("Bugünkü Dersler", summary.TodaySlots.Count.ToString(), "Planlı oturum sayısı", ThemePalette.Primary);
-        _pendingAttendanceCard.SetData("Girilmemiş Yoklama", summary.PendingAttendances.Count.ToString(), "Son 7 günde bekleyen", summary.PendingAttendances.Count > 0 ? ThemePalette.WarningFore : ThemePalette.TextPrimary);
-        _riskyCoursesCard.SetData("Riskli Dersler", summary.RiskyCourses.Count.ToString(), "Dikkat veya sınırda", summary.RiskyCourses.Count > 0 ? ThemePalette.CriticalFore : ThemePalette.SafeFore);
-        _upcomingItemsCard.SetData("Yaklaşan Sınav / Ödev", (summary.UpcomingExams.Count + summary.PendingAssignments.Count).ToString(), $"{summary.UpcomingExams.Count} sınav, {summary.PendingAssignments.Count} ödev");
+        _todayLessonsCard.SetIconKpi("schedule", summary.TodaySlots.Count.ToString(), "Bugünkü Ders");
+        _upcomingExamsCard.SetIconKpi("exams", summary.UpcomingExams.Count.ToString(), "Yaklaşan Sınav");
+        _pendingAssignmentsCard.SetIconKpi("assignments", summary.PendingAssignments.Count.ToString(), "Bekleyen Ödev");
+        _attendanceRateCard.SetRingKpi(rate, "Devam Oranı");
 
-        _todayGrid.DataSource = summary.TodaySlots.Select(s => new TodayLessonRow(
-            $"{s.StartTime:HH\\:mm} - {s.EndTime:HH\\:mm}",
-            s.CourseName,
-            s.Classroom ?? "-",
-            $"{s.EffectiveReminderMinutes} dk önce",
-            TimeOnly.FromDateTime(now) >= s.EndTime ? "Tamamlandı" : (TimeOnly.FromDateTime(now) >= s.StartTime ? "Devam Ediyor" : "Yaklaşıyor")
-        )).ToList();
+        var nowTime = TimeOnly.FromDateTime(now);
+        var timelineItems = summary.TodaySlots.Select(s =>
+        {
+            if (nowTime >= s.EndTime)
+            {
+                return new TimelineLessonItem($"{s.StartTime:HH\\:mm}", s.CourseName, s.Classroom ?? "Derslik belirtilmedi", "Tamamlandı", TimelineLessonState.Completed);
+            }
+            if (nowTime >= s.StartTime || (s.StartTime - nowTime).TotalMinutes <= s.EffectiveReminderMinutes)
+            {
+                return new TimelineLessonItem($"{s.StartTime:HH\\:mm}", s.CourseName, s.Classroom ?? "Derslik belirtilmedi", "Yaklaşıyor", TimelineLessonState.UpcomingSoon);
+            }
+            return new TimelineLessonItem($"{s.StartTime:HH\\:mm}", s.CourseName, s.Classroom ?? "Derslik belirtilmedi", "Planlandı", TimelineLessonState.Planned);
+        }).ToList();
 
-        _absenceGrid.DataSource = courses.Select(c => new AbsenceOverviewRow(
-            c.Name,
-            $"{c.Stats.AbsentCount} / {c.Stats.MaxAllowedAbsences}",
-            Math.Max(0, c.Stats.RemainingAbsences).ToString(),
-            DesignSystem.GetRiskLabel(c.Stats.RiskLevel),
-            c.Stats.RiskLevel
-        )).ToList();
+        var nextSlot = summary.TodaySlots.FirstOrDefault(s => s.StartTime > nowTime);
+        string calloutTitle = nextSlot is not null
+            ? $"Sonraki dersine {Math.Max(1, (int)Math.Ceiling((nextSlot.StartTime - nowTime).TotalMinutes))} dakika kaldı."
+            : "Bugün için kalan ders bulunmuyor.";
+        string calloutSub = nextSlot is not null
+            ? $"{nextSlot.CourseName} — {nextSlot.Classroom ?? "Derslik"} ({nextSlot.StartTime:HH\\:mm})"
+            : "Yarınki programını Haftalık Program sekmesinden inceleyebilirsin.";
 
-        var upcoming = new List<UpcomingItemRow>();
-        upcoming.AddRange(summary.UpcomingExams.Select(e => new UpcomingItemRow("Sınav", e.Title, e.ExamDate.ToString("dd MMM HH:mm", new CultureInfo("tr-TR")))));
-        upcoming.AddRange(summary.PendingAssignments.Take(5).Select(a => new UpcomingItemRow("Ödev", a.Title, a.DueDate.ToString("dd MMM HH:mm", new CultureInfo("tr-TR")))));
-        _upcomingGrid.DataSource = upcoming;
+        _timelineControl.SetData(timelineItems, calloutTitle, calloutSub);
+        BindWeeklyStrip(now, weeklySlots.GroupBy(s => s.DayOfWeek).ToDictionary(g => g.Key, g => g.Count()));
+
+        var tr = new CultureInfo("tr-TR");
+        var examItems = summary.UpcomingExams.Take(3).Select(e =>
+        {
+            int daysLeft = Math.Max(0, (e.ExamDate.Date - now.Date).Days);
+            return new CompactListItem(
+                e.Title,
+                e.ExamDate.ToString("dd MMMM yyyy • HH:mm", tr),
+                $"{daysLeft} gün kaldı",
+                daysLeft <= 7 ? CompactBadgeTone.Critical : CompactBadgeTone.Info);
+        }).ToList();
+        _examsCard.SetData("exams", "Yaklaşan Sınavlar", examItems);
+
+        var notifItems = summary.PendingAttendances.Take(2).Select(p =>
+            new CompactListItem(
+                $"{p.CourseName} yoklaması bekleniyor.",
+                $"{p.SessionDate:dd MMM} • {p.StartTime:HH\\:mm}",
+                Tone: CompactBadgeTone.Safe,
+                UseDotIndicator: true)).ToList();
+        _notificationsCard.SetData("bell", "Bildirimler", notifItems);
     }
 
     private void LoadPreviewData()
     {
-        _previewBannerLabel.Text = "Önizleme modu (Aşama 4 tasarım değerlendirmesi) — Giriş ekranı ve canlı CRUD Aşama 5'te bağlanacaktır.";
+        var now = DateTime.Now;
 
-        _todayLessonsCard.SetData("Bugünkü Dersler", "3", "Planlı oturum sayısı", ThemePalette.Primary);
-        _pendingAttendanceCard.SetData("Girilmemiş Yoklama", "1", "Cuma 09:00 oturumu bekliyor", ThemePalette.WarningFore);
-        _riskyCoursesCard.SetData("Riskli Dersler", "2", "1 dikkat, 1 son sınır", ThemePalette.CriticalFore);
-        _upcomingItemsCard.SetData("Yaklaşan Sınav / Ödev", "4", "2 sınav, 2 bekleyen ödev");
+        _todayLessonsCard.SetIconKpi("schedule", "4", "Bugünkü Ders");
+        _upcomingExamsCard.SetIconKpi("exams", "2", "Yaklaşan Sınav");
+        _pendingAssignmentsCard.SetIconKpi("assignments", "1", "Bekleyen Ödev");
+        _attendanceRateCard.SetRingKpi(92, "Devam Oranı");
 
-        _todayGrid.DataSource = new List<TodayLessonRow>
+        _timelineControl.SetData(
+            new List<TimelineLessonItem>
+            {
+                new("09:00", "Veritabanı Yönetim Sistemleri", "Derslik 204", "Tamamlandı", TimelineLessonState.Completed),
+                new("11:00", "Nesne Tabanlı Programlama", "Laboratuvar 2", "Yaklaşıyor", TimelineLessonState.UpcomingSoon),
+                new("14:00", "Lineer Cebir", "Derslik 105", "Planlandı", TimelineLessonState.Planned)
+            },
+            "Sonraki dersine 45 dakika kaldı.",
+            "Nesne Tabanlı Programlama — Laboratuvar 2 • Hazırlanmayı unutma.");
+
+        var sampleCounts = new Dictionary<IsoDayOfWeek, int>
         {
-            new("09:00 - 11:00", "Nesne Tabanlı Programlama", "A Blok 306", "60 dk önce", "Yoklama Bekliyor"),
-            new("13:00 - 15:00", "Veri Tabanı Yönetim Sistemleri", "B Blok Lab-2", "30 dk önce", "Devam Ediyor"),
-            new("15:30 - 17:30", "Veri Yapıları ve Algoritmalar", "A Blok 204", "60 dk önce", "Yaklaşıyor")
+            [IsoDayOfWeek.Monday] = 4,
+            [IsoDayOfWeek.Tuesday] = 4,
+            [IsoDayOfWeek.Wednesday] = 3,
+            [IsoDayOfWeek.Thursday] = 4,
+            [IsoDayOfWeek.Friday] = 2,
+            [IsoDayOfWeek.Saturday] = 0,
+            [IsoDayOfWeek.Sunday] = 0
         };
+        BindWeeklyStrip(now, sampleCounts);
 
-        _absenceGrid.DataSource = new List<AbsenceOverviewRow>
+        _examsCard.SetData("exams", "Yaklaşan Sınavlar", new List<CompactListItem>
         {
-            new("Nesne Tabanlı Programlama", "1 / 4", "3", DesignSystem.GetRiskLabel(AbsenceRiskLevel.Safe), AbsenceRiskLevel.Safe),
-            new("Veri Tabanı Yönetim Sistemleri", "3 / 4", "1", DesignSystem.GetRiskLabel(AbsenceRiskLevel.Warning), AbsenceRiskLevel.Warning),
-            new("İşletim Sistemleri", "4 / 4", "0", DesignSystem.GetRiskLabel(AbsenceRiskLevel.Critical), AbsenceRiskLevel.Critical),
-            new("Veri Yapıları ve Algoritmalar", "0 / 4", "4", DesignSystem.GetRiskLabel(AbsenceRiskLevel.Safe), AbsenceRiskLevel.Safe)
-        };
+            new("Matematik", "18 Aralık 2026 • 10:00", "7 gün kaldı", CompactBadgeTone.Critical),
+            new("Algoritmalar", "25 Aralık 2026 • 14:00", "14 gün kaldı", CompactBadgeTone.Info)
+        });
 
-        _upcomingGrid.DataSource = new List<UpcomingItemRow>
+        _notificationsCard.SetData("bell", "Bildirimler", new List<CompactListItem>
         {
-            new("Sınav", "Veri Tabanı Final Sınavı", "18 Ara 10:00"),
-            new("Ödev", "NTP Dönem Projesi Teslimi", "20 Ara 23:59"),
-            new("Sınav", "İşletim Sistemleri Finali", "22 Ara 13:30")
-        };
+            new("Yarın 09:00'da Nesne Tabanlı Programlama dersi var.", "1 saat önce", Tone: CompactBadgeTone.Safe, UseDotIndicator: true),
+            new("Matematik sınavı için çalışma planını gözden geçir.", "2 saat önce", Tone: CompactBadgeTone.Info, UseDotIndicator: true)
+        });
+
+        _suggestionCard.SetContent(
+            "Haftalık Çalışma Önerisi",
+            "Devamsızlık riski artan derslerini ve yaklaşan sınavını bu hafta önceliklendir.");
     }
 
-    private static (GridControl Grid, GridView View) CreateStyledGrid()
+    private void BindWeeklyStrip(DateTime now, Dictionary<IsoDayOfWeek, int> counts)
     {
-        var grid = new GridControl { Dock = DockStyle.Fill };
-        var view = new GridView(grid);
-        grid.MainView = view;
-        grid.ViewCollection.Add(view);
-        DesignSystem.StyleGrid(grid, view, highlightFocusedRow: false);
-        return (grid, view);
-    }
+        var tr = new CultureInfo("tr-TR");
+        int offsetToMonday = ((int)now.DayOfWeek + 6) % 7;
+        var monday = now.Date.AddDays(-offsetToMonday);
+        var sunday = monday.AddDays(6);
 
-    private static LabelControl CreateRightAccessory(string text)
-    {
-        var label = new LabelControl
+        string[] shortNames = { "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz" };
+        var days = new List<DaySummaryItem>(7);
+        for (int i = 0; i < 7; i++)
         {
-            Text = text,
-            Dock = DockStyle.Right,
-            AutoSizeMode = LabelAutoSizeMode.Horizontal,
-            Padding = new Padding(8, 0, 2, 0)
-        };
-        label.Appearance.Font = ThemeTypography.Caption;
-        label.Appearance.ForeColor = ThemePalette.TextSecondary;
-        label.Appearance.Options.UseFont = true;
-        label.Appearance.Options.UseForeColor = true;
-        label.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-        return label;
-    }
-
-    private static ModernCardPanel BuildSectionCard(string title, Control rightAccessory, Control bodyControl)
-    {
-        var card = new ModernCardPanel { Dock = DockStyle.Fill };
-
-        var header = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 34,
-            BackColor = ThemePalette.Surface,
-            Padding = new Padding(0, 0, 0, ThemeSpacing.Unit)
-        };
-
-        var titleLabel = new LabelControl
-        {
-            Text = title,
-            Dock = DockStyle.Left,
-            AutoSizeMode = LabelAutoSizeMode.Horizontal
-        };
-        titleLabel.Appearance.Font = ThemeTypography.SectionTitle;
-        titleLabel.Appearance.ForeColor = ThemePalette.TextPrimary;
-        titleLabel.Appearance.Options.UseFont = true;
-        titleLabel.Appearance.Options.UseForeColor = true;
-        titleLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
-
-        header.Controls.Add(titleLabel);
-        header.Controls.Add(rightAccessory);
-
-        card.Controls.Add(bodyControl);
-        card.Controls.Add(header);
-        return card;
-    }
-
-    private void ConfigureTodayGridColumns()
-    {
-        _todayGridView.Columns.Clear();
-        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.TimeRange), "Saat").Width = 105;
-        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.CourseName), "Ders").Width = 210;
-        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Classroom), "Sınıf").Width = 105;
-        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Reminder), "Hatırlatma").Width = 90;
-        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Status), "Durum").Width = 135;
-        _todayGridView.OptionsView.ColumnAutoWidth = true;
-    }
-
-    private void ConfigureAbsenceGridColumns()
-    {
-        _absenceGridView.Columns.Clear();
-        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.CourseName), "Ders").Width = 190;
-        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.UsedOfMax), "Kullanılan").Width = 80;
-        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.Remaining), "Kalan").Width = 60;
-        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.RiskLabel), "Durum").Width = 105;
-        _absenceGridView.OptionsView.ColumnAutoWidth = true;
-    }
-
-    private void ConfigureUpcomingGridColumns()
-    {
-        _upcomingGridView.Columns.Clear();
-        _upcomingGridView.Columns.AddVisible(nameof(UpcomingItemRow.Category), "Tür").Width = 75;
-        _upcomingGridView.Columns.AddVisible(nameof(UpcomingItemRow.Title), "Başlık").Width = 220;
-        _upcomingGridView.Columns.AddVisible(nameof(UpcomingItemRow.DateText), "Tarih").Width = 115;
-        _upcomingGridView.OptionsView.ColumnAutoWidth = true;
-    }
-
-    private void TodayGridView_CustomDrawCell(object sender, RowCellCustomDrawEventArgs e)
-    {
-        if (e.Column.FieldName != nameof(TodayLessonRow.Status))
-        {
-            return;
+            var date = monday.AddDays(i);
+            var iso = (IsoDayOfWeek)(i + 1);
+            counts.TryGetValue(iso, out int count);
+            days.Add(new DaySummaryItem(
+                shortNames[i],
+                date.ToString("d MMM", tr),
+                count,
+                date == now.Date));
         }
 
-        string status = e.CellValue?.ToString() ?? string.Empty;
-        (Color back, Color fore) = status switch
-        {
-            "Yoklama Bekliyor" => (ThemePalette.WarningBack, ThemePalette.WarningFore),
-            "Devam Ediyor" => (ThemePalette.PrimarySoft, ThemePalette.Primary),
-            "Tamamlandı" => (ThemePalette.SafeBack, ThemePalette.SafeFore),
-            _ => (ThemePalette.SurfaceHover, ThemePalette.TextSecondary)
-        };
-
-        DesignSystem.DrawStatusPill(e, status, back, fore);
+        string range = $"{monday:d} – {sunday.ToString("d MMMM yyyy", tr)}";
+        _weeklyStrip.SetData(range, days);
     }
 
-    private void AbsenceGridView_CustomDrawCell(object sender, RowCellCustomDrawEventArgs e)
+    private sealed class StudySuggestionCard : Control
     {
-        if (e.Column.FieldName != nameof(AbsenceOverviewRow.RiskLabel))
+        private string _title = "Haftalık Çalışma Önerisi";
+        private string _body = string.Empty;
+        private Rectangle _buttonRect;
+        private bool _btnHovered;
+
+        public event EventHandler? DetailsClicked;
+
+        public StudySuggestionCard()
         {
-            return;
+            SetStyle(
+                ControlStyles.UserPaint |
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw,
+                true);
+
+            ThemePalette.ThemeChanged += OnThemeChanged;
         }
 
-        if (_absenceGridView.GetRow(e.RowHandle) is AbsenceOverviewRow row)
+        protected override void Dispose(bool disposing)
         {
-            var (back, fore) = DesignSystem.GetRiskColors(row.RiskLevel);
-            DesignSystem.DrawStatusPill(e, row.RiskLabel, back, fore);
+            if (disposing)
+            {
+                ThemePalette.ThemeChanged -= OnThemeChanged;
+            }
+            base.Dispose(disposing);
+        }
+
+        private void OnThemeChanged(object? sender, EventArgs e) => Invalidate();
+
+        public void SetContent(string title, string body)
+        {
+            _title = title;
+            _body = body;
+            Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool hit = _buttonRect.Contains(e.Location);
+            if (hit != _btnHovered)
+            {
+                _btnHovered = hit;
+                Cursor = hit ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (_btnHovered)
+            {
+                _btnHovered = false;
+                Cursor = Cursors.Default;
+                Invalidate();
+            }
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (_buttonRect.Contains(e.Location))
+            {
+                DetailsClicked?.Invoke(this, EventArgs.Empty);
+            }
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var p = ThemePalette.Current;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(p.PageBackground);
+
+            var cardRect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (var path = ModernCardPanel.CreateRoundedPath(cardRect, ThemeSpacing.CardCornerRadius))
+            using (var fill = new SolidBrush(p.CalloutBack))
+            using (var border = new Pen(p.CalloutBorder, 1f))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(border, path);
+            }
+
+            int pad = 16;
+            int btnW = 108;
+            int btnH = 30;
+            _buttonRect = new Rectangle(Width - pad - btnW, (Height - btnH) / 2, btnW, btnH);
+
+            var svg = SvgIcons.Get("chart", p.Primary);
+            using (var bmp = SvgBitmap.Create(svg).Render(new Size(18, 18), null))
+            {
+                g.DrawImage(bmp, pad, (Height - 18) / 2 - 8, 18, 18);
+            }
+
+            int textX = pad + 26;
+            int textW = Math.Max(80, _buttonRect.Left - textX - 10);
+
+            TextRenderer.DrawText(
+                g,
+                _title,
+                ThemeTypography.BodyStrong,
+                new Rectangle(textX, Math.Max(10, Height / 2 - 24), textW, 20),
+                p.CalloutFore,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            TextRenderer.DrawText(
+                g,
+                _body,
+                ThemeTypography.Caption,
+                new Rectangle(textX, Math.Max(30, Height / 2 - 2), textW, 34),
+                p.TextSecondary,
+                TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+
+            using (var btnPath = ModernCardPanel.CreateRoundedPath(new RectangleF(_buttonRect.X, _buttonRect.Y, _buttonRect.Width, _buttonRect.Height), 6f))
+            using (var btnFill = new SolidBrush(_btnHovered ? p.Primary : p.Surface))
+            using (var btnBorder = new Pen(p.Primary, 1f))
+            {
+                g.FillPath(btnFill, btnPath);
+                g.DrawPath(btnBorder, btnPath);
+            }
+
+            TextRenderer.DrawText(
+                g,
+                "Detayları Gör →",
+                ThemeTypography.Caption,
+                _buttonRect,
+                _btnHovered ? p.PrimaryTextOnAccent : p.Primary,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
-
-    private void UpcomingGridView_CustomDrawCell(object sender, RowCellCustomDrawEventArgs e)
-    {
-        if (e.Column.FieldName != nameof(UpcomingItemRow.Category))
-        {
-            return;
-        }
-
-        string category = e.CellValue?.ToString() ?? string.Empty;
-        (Color back, Color fore) = category == "Sınav"
-            ? (ThemePalette.CriticalBack, ThemePalette.CriticalFore)
-            : (ThemePalette.PrimarySoft, ThemePalette.Primary);
-
-        DesignSystem.DrawStatusPill(e, category, back, fore);
-    }
-
-    private sealed record TodayLessonRow(
-        string TimeRange,
-        string CourseName,
-        string Classroom,
-        string Reminder,
-        string Status);
-
-    private sealed record AbsenceOverviewRow(
-        string CourseName,
-        string UsedOfMax,
-        string Remaining,
-        string RiskLabel,
-        AbsenceRiskLevel RiskLevel);
-
-    private sealed record UpcomingItemRow(
-        string Category,
-        string Title,
-        string DateText);
 }

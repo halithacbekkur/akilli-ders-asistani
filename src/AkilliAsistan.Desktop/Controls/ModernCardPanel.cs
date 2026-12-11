@@ -5,7 +5,7 @@ using AkilliAsistan.Desktop.Theme;
 namespace AkilliAsistan.Desktop.Controls;
 
 /// <summary>
-/// Çift çerçeve oluşturmayan, anti-aliased 8px köşeli sade kurumsal kart kapsayıcısı.
+/// Açık ve koyu temaya dinamik uyum sağlayan, anti-aliased 10px köşeli sade kart kapsayıcısı.
 /// </summary>
 public sealed class ModernCardPanel : Panel
 {
@@ -13,10 +13,7 @@ public sealed class ModernCardPanel : Panel
     public int CornerRadius { get; set; } = ThemeSpacing.CardCornerRadius;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color FillColor { get; set; } = ThemePalette.Surface;
-
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color BorderColor { get; set; } = ThemePalette.Border;
+    public bool UseCalloutSurface { get; set; }
 
     public ModernCardPanel()
     {
@@ -28,19 +25,34 @@ public sealed class ModernCardPanel : Panel
             ControlStyles.SupportsTransparentBackColor,
             true);
 
-        BackColor = ThemePalette.PageBackground;
         Padding = new Padding(ThemeSpacing.CardPadding);
+        ThemePalette.ThemeChanged += OnThemeChanged;
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            ThemePalette.ThemeChanged -= OnThemeChanged;
+        }
+        base.Dispose(disposing);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => Invalidate();
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        var p = ThemePalette.Current;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        e.Graphics.Clear(ThemePalette.PageBackground);
+        e.Graphics.Clear(p.PageBackground);
+
+        var fill = UseCalloutSurface ? p.CalloutBack : p.Surface;
+        var border = UseCalloutSurface ? p.CalloutBorder : p.Border;
 
         var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
         using var path = CreateRoundedPath(rect, CornerRadius);
-        using var fillBrush = new SolidBrush(FillColor);
-        using var borderPen = new Pen(BorderColor, 1f);
+        using var fillBrush = new SolidBrush(fill);
+        using var borderPen = new Pen(border, 1f);
 
         e.Graphics.FillPath(fillBrush, path);
         e.Graphics.DrawPath(borderPen, path);

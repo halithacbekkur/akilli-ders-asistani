@@ -13,7 +13,7 @@ using DevExpress.XtraGrid.Views.Grid;
 namespace AkilliAsistan.Desktop.Theme;
 
 /// <summary>
-/// Uygulama genelindeki tüm DevExpress bileşenlerine merkezi tasarım kurallarını uygular.
+/// Uygulama genelindeki tüm DevExpress bileşenlerine merkezi Açık/Koyu tasarım kurallarını uygular.
 /// </summary>
 public static class DesignSystem
 {
@@ -24,23 +24,19 @@ public static class DesignSystem
         WindowsFormsSettings.DefaultFont = ThemeTypography.Body;
         WindowsFormsSettings.DefaultMenuFont = ThemeTypography.Body;
         WindowsFormsSettings.AllowRoundedWindowCorners = DefaultBoolean.True;
-        UserLookAndFeel.Default.SetSkinStyle("WXI");
+        ApplyDevExpressSkin(ThemePalette.CurrentMode);
+    }
+
+    public static void ApplyDevExpressSkin(AppThemeMode mode)
+    {
+        string palette = mode == AppThemeMode.Dark ? "Darkness" : "Default";
+        UserLookAndFeel.Default.SetSkinStyle("WXI", palette);
     }
 
     public static void StyleForm(XtraForm form)
     {
         form.BackColor = ThemePalette.PageBackground;
         form.Font = ThemeTypography.Body;
-    }
-
-    public static void StyleCard(PanelControl panel)
-    {
-        panel.Appearance.BackColor = ThemePalette.Surface;
-        panel.Appearance.Options.UseBackColor = true;
-        panel.Appearance.BorderColor = ThemePalette.Border;
-        panel.Appearance.Options.UseBorderColor = true;
-        panel.BorderStyle = BorderStyles.Simple;
-        panel.Padding = new Padding(ThemeSpacing.CardPadding);
     }
 
     public static void StylePrimaryButton(SimpleButton button)
@@ -68,7 +64,7 @@ public static class DesignSystem
         button.AppearancePressed.Options.UseBackColor = true;
         button.AppearancePressed.Options.UseForeColor = true;
 
-        ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, borderColor: null);
+        ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, drawBorder: false);
     }
 
     public static void StyleSecondaryButton(SimpleButton button)
@@ -91,7 +87,7 @@ public static class DesignSystem
         button.AppearanceHovered.Options.UseBackColor = true;
         button.AppearanceHovered.Options.UseForeColor = true;
 
-        ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, borderColor: ThemePalette.Border);
+        ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, drawBorder: true);
     }
 
     public static void StyleGrid(GridControl grid, GridView view, bool highlightFocusedRow = true)
@@ -118,7 +114,7 @@ public static class DesignSystem
 
         view.Appearance.HeaderPanel.Font = ThemeTypography.Caption;
         view.Appearance.HeaderPanel.ForeColor = ThemePalette.TextSecondary;
-        view.Appearance.HeaderPanel.BackColor = ThemePalette.PageBackground;
+        view.Appearance.HeaderPanel.BackColor = ThemePalette.SurfaceSubtle;
         view.Appearance.HeaderPanel.Options.UseFont = true;
         view.Appearance.HeaderPanel.Options.UseForeColor = true;
         view.Appearance.HeaderPanel.Options.UseBackColor = true;
@@ -147,30 +143,32 @@ public static class DesignSystem
 
     public static void StyleSidebar(AccordionControl accordion)
     {
+        var p = ThemePalette.Current;
         accordion.Width = ThemeSpacing.SidebarWidth;
         accordion.ViewType = AccordionControlViewType.Standard;
         accordion.AllowItemSelection = true;
         accordion.ShowFilterControl = ShowFilterControl.Never;
         accordion.ScrollBarMode = ScrollBarMode.Auto;
         accordion.BorderStyle = BorderStyles.NoBorder;
-        accordion.BackColor = ThemePalette.SidebarBackground;
-        accordion.Appearance.AccordionControl.BackColor = ThemePalette.SidebarBackground;
+        accordion.BackColor = p.SidebarBackground;
+        accordion.Appearance.AccordionControl.BackColor = p.SidebarBackground;
         accordion.Appearance.AccordionControl.Options.UseBackColor = true;
 
         accordion.Appearance.Item.Normal.Font = ThemeTypography.Body;
-        accordion.Appearance.Item.Normal.ForeColor = ThemePalette.TextPrimary;
+        accordion.Appearance.Item.Normal.ForeColor = p.SidebarText;
+        accordion.Appearance.Item.Normal.BackColor = Color.Transparent;
         accordion.Appearance.Item.Normal.Options.UseFont = true;
         accordion.Appearance.Item.Normal.Options.UseForeColor = true;
         accordion.Appearance.Item.Normal.TextOptions.WordWrap = WordWrap.NoWrap;
 
-        accordion.Appearance.Item.Hovered.BackColor = ThemePalette.SurfaceHover;
-        accordion.Appearance.Item.Hovered.ForeColor = ThemePalette.TextPrimary;
+        accordion.Appearance.Item.Hovered.BackColor = p.SidebarHover;
+        accordion.Appearance.Item.Hovered.ForeColor = Color.White;
         accordion.Appearance.Item.Hovered.Options.UseBackColor = true;
         accordion.Appearance.Item.Hovered.Options.UseForeColor = true;
         accordion.Appearance.Item.Hovered.TextOptions.WordWrap = WordWrap.NoWrap;
 
-        accordion.Appearance.Item.Pressed.BackColor = ThemePalette.PrimarySoft;
-        accordion.Appearance.Item.Pressed.ForeColor = ThemePalette.Primary;
+        accordion.Appearance.Item.Pressed.BackColor = p.SidebarActiveBack;
+        accordion.Appearance.Item.Pressed.ForeColor = p.SidebarActiveFore;
         accordion.Appearance.Item.Pressed.Font = ThemeTypography.BodyStrong;
         accordion.Appearance.Item.Pressed.Options.UseBackColor = true;
         accordion.Appearance.Item.Pressed.Options.UseForeColor = true;
@@ -178,14 +176,11 @@ public static class DesignSystem
         accordion.Appearance.Item.Pressed.TextOptions.WordWrap = WordWrap.NoWrap;
 
         accordion.Appearance.Group.Normal.Font = ThemeTypography.Caption;
-        accordion.Appearance.Group.Normal.ForeColor = ThemePalette.TextMuted;
+        accordion.Appearance.Group.Normal.ForeColor = p.SidebarMuted;
         accordion.Appearance.Group.Normal.Options.UseFont = true;
         accordion.Appearance.Group.Normal.Options.UseForeColor = true;
     }
 
-    /// <summary>
-    /// Tablo hücresinin tamamını boyamak yerine modern, yumuşak köşeli durum rozeti (pill badge) çizer.
-    /// </summary>
     public static void DrawStatusPill(RowCellCustomDrawEventArgs e, string text, Color backColor, Color foreColor)
     {
         e.DefaultDraw();
@@ -194,29 +189,28 @@ public static class DesignSystem
             e.Graphics.FillRectangle(bgBrush, e.Bounds);
         }
 
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        DrawPill(e.Graphics, e.Bounds.X + 6, e.Bounds.Y + (e.Bounds.Height - 22) / 2, e.Bounds.Width - 10, 22, text, backColor, foreColor);
+        e.Handled = true;
+    }
 
+    public static void DrawPill(Graphics g, int x, int y, int maxWidth, int height, string text, Color backColor, Color foreColor)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
         var textSize = TextRenderer.MeasureText(text, ThemeTypography.Caption);
-        int pillWidth = Math.Min(e.Bounds.Width - 10, textSize.Width + 14);
-        int pillHeight = 22;
-        int x = e.Bounds.X + 6;
-        int y = e.Bounds.Y + (e.Bounds.Height - pillHeight) / 2;
+        int pillWidth = Math.Min(maxWidth, textSize.Width + 16);
 
-        var pillRect = new RectangleF(x, y, pillWidth, pillHeight);
+        var pillRect = new RectangleF(x, y, pillWidth, height);
         using var path = ModernCardPanel.CreateRoundedPath(pillRect, ThemeSpacing.PillCornerRadius);
         using var pillBrush = new SolidBrush(backColor);
-        e.Graphics.FillPath(pillBrush, path);
+        g.FillPath(pillBrush, path);
 
-        var textRect = new Rectangle(x, y, pillWidth, pillHeight);
         TextRenderer.DrawText(
-            e.Graphics,
+            g,
             text,
             ThemeTypography.Caption,
-            textRect,
+            new Rectangle(x, y, pillWidth, height),
             foreColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-
-        e.Handled = true;
     }
 
     public static (Color Back, Color Fore) GetRiskColors(AbsenceRiskLevel risk) => risk switch
@@ -237,9 +231,6 @@ public static class DesignSystem
         _ => "-"
     };
 
-    /// <summary>
-    /// Pencere başlık çubuğu ve sistem tepsisi için sade Deep Teal monogram uygulama ikonu üretir.
-    /// </summary>
     public static Icon CreateAppIcon()
     {
         using var bmp = new Bitmap(32, 32);
@@ -249,7 +240,7 @@ public static class DesignSystem
             g.Clear(Color.Transparent);
 
             using var path = ModernCardPanel.CreateRoundedPath(new RectangleF(1, 1, 29, 29), 7f);
-            using var brush = new SolidBrush(ThemePalette.Primary);
+            using var brush = new SolidBrush(ColorTranslator.FromHtml("#0F766E"));
             g.FillPath(brush, path);
 
             using var font = new Font("Segoe UI Semibold", 15f, FontStyle.Regular, GraphicsUnit.Pixel);
@@ -258,15 +249,23 @@ public static class DesignSystem
                 "A",
                 font,
                 new Rectangle(0, 0, 32, 31),
-                ThemePalette.PrimaryTextOnAccent,
+                Color.White,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
         return Icon.FromHandle(bmp.GetHicon());
     }
 
-    private static void ApplyRoundedButtonCorners(SimpleButton button, int radius, Color? borderColor)
+    private static void ApplyRoundedButtonCorners(SimpleButton button, int radius, bool drawBorder)
     {
+        if (button.Tag as string == "rounded-wired")
+        {
+            button.Invalidate();
+            return;
+        }
+
+        button.Tag = "rounded-wired";
+
         void UpdateRegion()
         {
             if (button.Width <= 0 || button.Height <= 0)
@@ -282,15 +281,16 @@ public static class DesignSystem
 
         button.SizeChanged += (_, _) => UpdateRegion();
         button.HandleCreated += (_, _) => UpdateRegion();
+        UpdateRegion();
 
-        if (borderColor.HasValue)
+        if (drawBorder)
         {
             button.Paint += (_, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 var rect = new RectangleF(0.5f, 0.5f, button.Width - 1.5f, button.Height - 1.5f);
                 using var path = ModernCardPanel.CreateRoundedPath(rect, radius);
-                using var pen = new Pen(borderColor.Value, 1f);
+                using var pen = new Pen(ThemePalette.Border, 1f);
                 e.Graphics.DrawPath(pen, path);
             };
         }

@@ -1,46 +1,28 @@
-# Akıllı Ders ve Devamsızlık Asistanı — Aşama 4 Tasarım Sistemi
+# Akıllı Ders ve Devamsızlık Asistanı — Aşama 4 Tasarım Sistemi (v2 — Açık & Koyu Tema)
 
-Durum: **Kilitlendi** · Skin: **DevExpress WXI (Açık Tema)** · Palet: **Slate & Deep Teal**
+Durum: **Onaylandı** · Tema: **Çift Tema (Açık + Koyu, Tek Tıkla Geçiş)** · Skin: **DevExpress WXI** · Palet: **Deep Teal & Obsidian Slate**
 
-## 1. Renk Paleti (Slate & Deep Teal)
+## 1. Renk Paletleri
 
-| Token | Hex | Kullanım |
-|---|---|---|
-| `PageBackground` | `#F7F8FA` | Ana sayfa arka planı |
-| `Surface` | `#FFFFFF` | Kart, tablo ve üst başlık zemini |
-| `SidebarBackground` | `#FFFFFF` | Sol navigasyon menüsü zemini |
-| `SurfaceHover` | `#F1F5F9` | İkincil buton / satır vurgu zemini |
-| `Border` | `#E5E7EB` | 1px kart, tablo ve ayırıcı kenarlıkları |
-| `Primary` | `#0F766E` | Birincil buton ve aktif menü vurgusu |
-| `PrimaryHover` | `#115E59` | Birincil buton hover durumu |
-| `PrimarySoft` | `#F0FDFA` | Seçili menü / satır yumuşak zemini |
-| `TextPrimary` | `#111827` | Ana metin ve başlıklar |
-| `TextSecondary` | `#6B7280` | İkincil açıklama ve etiketler |
-| `Safe` | `#15803D` / `#ECFDF5` | Güvenli devamsızlık durumu |
-| `Warning` | `#B45309` / `#FFFBEB` | Dikkat devamsızlık durumu |
-| `Critical` | `#B91C1C` / `#FEF2F2` | Kritik (hak kalmadı) durumu |
-| `Exceeded` | `#991B1B` / `#FEE2E2` | Devamsızlık sınırı aşıldı |
+| Token | Açık Tema | Koyu Tema | Kullanım |
+|---|---|---|---|
+| `PageBackground` | `#F3F6F6` | `#081214` | Ana sayfa zemini |
+| `Surface` | `#FFFFFF` | `#101C1F` | Kart ve tablo zemini |
+| `SurfaceSubtle` | `#F8FAFA` | `#16262A` | İkincil vurgu ve hover |
+| `Border` | `#E2E8F0` | `#1E3237` | 1px kenarlık ve ayırıcılar |
+| `SidebarBackground` | `#0B3B3C` | `#07191B` | Koyu petrol yeşili sol menü |
+| `SidebarActiveBack` | `#FFFFFF` | `#114B4B` | Aktif menü yuvarlak hapı |
+| `Primary` | `#0F766E` | `#14B8A6` | Ana vurgu, halka ve aksiyonlar |
+| `TextPrimary` | `#0F172A` | `#F1F5F9` | Ana başlık ve metinler |
+| `TextSecondary` | `#64748B` | `#94A3B8` | Alt başlık ve açıklamalar |
+| `Safe` | `#15803D` / `#E6F6EC` | `#34D399` / `#0F2E22` | Güvenli / Tamamlandı |
+| `Warning` | `#B45309` / `#FEF3C7` | `#FBBF24` / `#33220B` | Dikkat / Yaklaşıyor |
+| `Critical` | `#B91C1C` / `#FEE2E2` | `#F87171` / `#351418` | Kritik / Acil sınav |
+| `Info` | `#0369A1` / `#E0F2FE` | `#60A5FA` / `#0F2537` | Planlı / Bilgi rozeti |
 
-## 2. Tipografi
+## 2. Tipografi & Boşluk
 
-- **Yazı Tipi:** `Segoe UI Variable` (sistemde bulunmazsa `Segoe UI`)
-- **Sayfa Başlığı:** `16pt SemiBold`
-- **Bölüm Başlığı:** `11.5pt SemiBold`
-- **Tablo ve Form Metinleri:** `9.5pt Regular`
-- **İkincil Bilgi / Alt Etiket:** `8.5pt Regular`
-
-## 3. Boşluk (8px Tabanlı Grid)
-
-- Dış kenar boşluğu: `16px`
-- Elemanlar arası boşluk: `12px`
-- Kart içi boşluk: `16px`
-- Standart `GridView` satır yüksekliği: `34px`
-- Sol `AccordionControl` genişliği: `220px` (sabit)
-- Üst başlık yüksekliği: `60px`
-
-## 4. Görsel Dil ve Navigasyon
-
-- Sol `AccordionControl` + sağda `NavigationFrame` (gereksiz geçiş animasyonu kapalı) + sade üst başlık çubuğu.
-- Yalnızca tek renk vektörel SVG ikonlar; emoji kullanılmaz.
-- Büyük gölgeler, gradientler ve dekoratif grafikler kullanılmaz.
-- Tüm değerler `src/AkilliAsistan.Desktop/Theme/` altında merkezi olarak yönetilir.
+- **Font:** `Segoe UI Variable` (bulunamazsa `Segoe UI`)
+- **Ölçek:** Sayfa başlığı `16pt SemiBold`, Bölüm başlığı `11.5pt SemiBold`, Gövde/Tablo `9.5pt Regular`, İkincil `8.5pt Regular`, KPI değeri `20pt SemiBold`
+- **Boşluk (8px grid):** Dış kenar `16px`, eleman arası `12px`, kart içi `16px`, standart tablo satırı `34px`, sol menü `236px`, üst başlık `72px`
+- **Görsel Dil:** Tek renk SVG ikonlar, emoji yok, büyük gölge/gradient yok. Dashboard'da dikey zaman çizelgesi, dairesel devam oranı halkası ve 7 günlük özet şeridi; yönetim ekranlarında DevExpress `GridControl`.

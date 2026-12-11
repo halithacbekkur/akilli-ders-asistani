@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Desktop.Controls;
 using AkilliAsistan.Desktop.Theme;
@@ -11,239 +12,193 @@ using DevExpress.XtraEditors;
 namespace AkilliAsistan.Desktop.Forms;
 
 /// <summary>
-/// Sol AccordionControl + NavigationFrame mimarili ana uygulama penceresi.
+/// Deep Teal sol AccordionControl + Açık/Koyu tema geçişli ana uygulama penceresi.
 /// </summary>
 public sealed class MainForm : XtraForm
 {
     private readonly DashboardView _dashboardView;
     private readonly IUserSession _session;
-    private readonly AccordionControl _sidebar;
-    private readonly NavigationFrame _navigationFrame;
+
+    private readonly Panel _leftContainer;
+    private readonly Panel _brandPanel;
+    private readonly Panel _brandIconBox;
+    private readonly TableLayoutPanel _brandTextStack;
+    private readonly LabelControl _brandTitle;
+    private readonly LabelControl _brandSubtitle;
+    private readonly Panel _statusFooter;
+    private readonly Panel _verticalDivider;
+    private readonly Panel _rightContainer;
+    private readonly Panel _headerPanel;
+    private readonly TableLayoutPanel _titleStack;
     private readonly LabelControl _pageTitleLabel;
     private readonly LabelControl _pageSubtitleLabel;
-    private readonly LabelControl _userNameLabel;
-    private readonly LabelControl _userEmailLabel;
-    private readonly SimpleButton _refreshButton;
-    private readonly SimpleButton _primaryActionButton;
+    private readonly FlowLayoutPanel _headerRightFlow;
+    private readonly Panel _dateChip;
+    private readonly SimpleButton _themeToggleButton;
+    private readonly Panel _bellPanel;
+    private readonly Panel _avatarPanel;
+
+    private readonly AccordionControl _sidebar;
+    private readonly NavigationFrame _navigationFrame;
     private readonly NotifyIcon _trayIcon;
     private readonly Icon _appIcon;
 
-    private readonly Dictionary<string, (NavigationPage Page, string Title, string Subtitle, string PrimaryActionText)> _pages = new();
+    private string _activeKey = "dashboard";
+    private readonly Dictionary<string, (NavigationPage Page, AccordionControlElement NavItem, string IconKey, string Title, string Subtitle)> _pages = new();
 
     public MainForm(DashboardView dashboardView, IUserSession session)
     {
         _dashboardView = dashboardView;
         _session = session;
 
-        Text = "Akıllı Ders ve Devamsızlık Asistanı";
-        MinimumSize = new Size(1080, 700);
-        Size = new Size(1280, 780);
+        Text = "Akıllı Asistan — Ders ve Devamsızlık";
+        MinimumSize = new Size(1120, 720);
+        Size = new Size(1320, 800);
         StartPosition = FormStartPosition.CenterScreen;
         _appIcon = DesignSystem.CreateAppIcon();
         Icon = _appIcon;
         DesignSystem.StyleForm(this);
 
-        // Sol kenar paneli (Marka + AccordionControl + Kullanıcı alt bilgi)
-        var leftContainer = new Panel
+        // Sol Deep Teal Menü
+        _leftContainer = new Panel
         {
             Dock = DockStyle.Left,
-            Width = ThemeSpacing.SidebarWidth,
-            BackColor = ThemePalette.SidebarBackground
+            Width = ThemeSpacing.SidebarWidth
         };
 
-        var brandPanel = new Panel
+        _brandPanel = new Panel
         {
             Dock = DockStyle.Top,
             Height = ThemeSpacing.HeaderHeight,
-            BackColor = ThemePalette.SidebarBackground,
-            Padding = new Padding(ThemeSpacing.OuterMargin, 14, ThemeSpacing.OuterMargin, 14)
+            Padding = new Padding(16, 16, 16, 12)
         };
 
-        var accentBar = new Panel
+        _brandIconBox = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 3,
-            BackColor = ThemePalette.Primary
+            Width = 34
+        };
+        _brandIconBox.Paint += (_, e) =>
+        {
+            var p = ThemePalette.Current;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var svg = SvgIcons.Get("grad-cap", Color.White);
+            using var bmp = SvgBitmap.Create(svg).Render(new Size(26, 26), null);
+            e.Graphics.DrawImage(bmp, 2, (_brandIconBox.Height - 26) / 2, 26, 26);
         };
 
-        var brandTextStack = new TableLayoutPanel
+        _brandTextStack = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 2,
-            Padding = new Padding(10, 0, 0, 0),
-            Margin = Padding.Empty,
-            BackColor = ThemePalette.SidebarBackground
+            Padding = new Padding(8, 2, 0, 0),
+            Margin = Padding.Empty
         };
-        brandTextStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        brandTextStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 24f));
-        brandTextStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 18f));
+        _brandTextStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        _brandTextStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 22f));
+        _brandTextStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 16f));
 
-        var brandTitle = new LabelControl
+        _brandTitle = new LabelControl
         {
             Text = "Akıllı Asistan",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None
         };
-        brandTitle.Appearance.Font = ThemeTypography.SectionTitle;
-        brandTitle.Appearance.ForeColor = ThemePalette.TextPrimary;
-        brandTitle.Appearance.Options.UseFont = true;
-        brandTitle.Appearance.Options.UseForeColor = true;
-        brandTitle.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _brandTitle.Appearance.Font = ThemeTypography.SectionTitle;
+        _brandTitle.Appearance.ForeColor = Color.White;
+        _brandTitle.Appearance.Options.UseFont = true;
+        _brandTitle.Appearance.Options.UseForeColor = true;
 
-        var brandSubtitle = new LabelControl
+        _brandSubtitle = new LabelControl
         {
-            Text = "Akademik Takip",
+            Text = "Ders & Devamsızlık",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None
         };
-        brandSubtitle.Appearance.Font = ThemeTypography.Caption;
-        brandSubtitle.Appearance.ForeColor = ThemePalette.TextSecondary;
-        brandSubtitle.Appearance.Options.UseFont = true;
-        brandSubtitle.Appearance.Options.UseForeColor = true;
-        brandSubtitle.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _brandSubtitle.Appearance.Font = ThemeTypography.Caption;
+        _brandSubtitle.Appearance.Options.UseFont = true;
+        _brandSubtitle.Appearance.Options.UseForeColor = true;
 
-        brandTextStack.Controls.Add(brandTitle, 0, 0);
-        brandTextStack.Controls.Add(brandSubtitle, 0, 1);
-        brandPanel.Controls.Add(brandTextStack);
-        brandPanel.Controls.Add(accentBar);
+        _brandTextStack.Controls.Add(_brandTitle, 0, 0);
+        _brandTextStack.Controls.Add(_brandSubtitle, 0, 1);
+        _brandPanel.Controls.Add(_brandTextStack);
+        _brandPanel.Controls.Add(_brandIconBox);
 
-        var brandDivider = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 1,
-            BackColor = ThemePalette.Border
-        };
-
-        // Alt kullanıcı kartı
-        var footerDivider = new Panel
+        // Alt Sistem Çevrimiçi Kartı
+        _statusFooter = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 1,
-            BackColor = ThemePalette.Border
+            Height = 68,
+            Padding = new Padding(14, 8, 14, 14)
         };
-
-        var userFooter = new Panel
+        _statusFooter.Paint += (_, e) =>
         {
-            Dock = DockStyle.Bottom,
-            Height = 60,
-            BackColor = ThemePalette.SidebarBackground,
-            Padding = new Padding(ThemeSpacing.OuterMargin, 12, ThemeSpacing.OuterMargin, 12)
-        };
-
-        var avatar = new Panel
-        {
-            Dock = DockStyle.Left,
-            Width = 34,
-            BackColor = ThemePalette.SidebarBackground
-        };
-        avatar.Paint += (_, e) =>
-        {
+            var p = ThemePalette.Current;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var brush = new SolidBrush(ThemePalette.PrimarySoft);
-            e.Graphics.FillEllipse(brush, 0, 1, 32, 32);
+            var boxRect = new RectangleF(14, 8, _statusFooter.Width - 28, _statusFooter.Height - 22);
+            using var path = ModernCardPanel.CreateRoundedPath(boxRect, 8f);
+            using var fill = new SolidBrush(p.SidebarHover);
+            e.Graphics.FillPath(fill, path);
+
+            using var dot = new SolidBrush(ColorTranslator.FromHtml("#34D399"));
+            e.Graphics.FillEllipse(dot, 26, 20, 8, 8);
+
             TextRenderer.DrawText(
                 e.Graphics,
-                GetUserInitials(),
+                "Sistem Çevrimiçi",
                 ThemeTypography.Caption,
-                new Rectangle(0, 1, 32, 32),
-                ThemePalette.Primary,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                new Rectangle(40, 14, _statusFooter.Width - 58, 18),
+                Color.White,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                "v1.0.0 • Neon PostgreSQL",
+                ThemeTypography.Caption,
+                new Rectangle(40, 31, _statusFooter.Width - 58, 16),
+                p.SidebarMuted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         };
 
-        var userTextStack = new TableLayoutPanel
+        _sidebar = new AccordionControl
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 2,
-            Padding = new Padding(10, 0, 0, 0),
-            Margin = Padding.Empty,
-            BackColor = ThemePalette.SidebarBackground
+            Padding = new Padding(8, 4, 8, 4)
         };
-        userTextStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        userTextStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 18f));
-        userTextStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 16f));
-
-        _userNameLabel = new LabelControl
-        {
-            Text = _session.IsAuthenticated ? _session.CurrentUserFullName! : "Öğrenci Hesabı",
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None
-        };
-        _userNameLabel.Appearance.Font = ThemeTypography.BodyStrong;
-        _userNameLabel.Appearance.ForeColor = ThemePalette.TextPrimary;
-        _userNameLabel.Appearance.Options.UseFont = true;
-        _userNameLabel.Appearance.Options.UseForeColor = true;
-        _userNameLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
-
-        _userEmailLabel = new LabelControl
-        {
-            Text = _session.IsAuthenticated ? _session.CurrentUserEmail! : "Önizleme oturumu",
-            Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None
-        };
-        _userEmailLabel.Appearance.Font = ThemeTypography.Caption;
-        _userEmailLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
-        _userEmailLabel.Appearance.Options.UseFont = true;
-        _userEmailLabel.Appearance.Options.UseForeColor = true;
-        _userEmailLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
-
-        userTextStack.Controls.Add(_userNameLabel, 0, 0);
-        userTextStack.Controls.Add(_userEmailLabel, 0, 1);
-        userFooter.Controls.Add(userTextStack);
-        userFooter.Controls.Add(avatar);
-
-        _sidebar = new AccordionControl { Dock = DockStyle.Fill };
-        DesignSystem.StyleSidebar(_sidebar);
         _sidebar.ElementClick += Sidebar_ElementClick;
 
-        leftContainer.Controls.Add(_sidebar);
-        leftContainer.Controls.Add(footerDivider);
-        leftContainer.Controls.Add(userFooter);
-        leftContainer.Controls.Add(brandDivider);
-        leftContainer.Controls.Add(brandPanel);
+        _leftContainer.Controls.Add(_sidebar);
+        _leftContainer.Controls.Add(_statusFooter);
+        _leftContainer.Controls.Add(_brandPanel);
 
-        var verticalDivider = new Panel
+        _verticalDivider = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 1,
-            BackColor = ThemePalette.Border
+            Width = 1
         };
 
-        // Sağ alan (Üst başlık + NavigationFrame)
-        var rightContainer = new Panel
-        {
-            Dock = DockStyle.Fill,
-            BackColor = ThemePalette.PageBackground
-        };
+        // Sağ Ana Alan
+        _rightContainer = new Panel { Dock = DockStyle.Fill };
 
-        var headerPanel = new Panel
+        _headerPanel = new Panel
         {
             Dock = DockStyle.Top,
             Height = ThemeSpacing.HeaderHeight,
-            BackColor = ThemePalette.Surface,
-            Padding = new Padding(ThemeSpacing.OuterMargin, 10, ThemeSpacing.OuterMargin, 10)
+            Padding = new Padding(ThemeSpacing.OuterMargin, 12, ThemeSpacing.OuterMargin, 6)
         };
 
-        var headerDivider = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 1,
-            BackColor = ThemePalette.Border
-        };
-
-        var titleStack = new TableLayoutPanel
+        _titleStack = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 2,
-            BackColor = ThemePalette.Surface,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        titleStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
-        titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 20f));
+        _titleStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        _titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
+        _titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 20f));
 
         _pageTitleLabel = new LabelControl
         {
@@ -251,7 +206,6 @@ public sealed class MainForm : XtraForm
             AutoSizeMode = LabelAutoSizeMode.None
         };
         _pageTitleLabel.Appearance.Font = ThemeTypography.PageTitle;
-        _pageTitleLabel.Appearance.ForeColor = ThemePalette.TextPrimary;
         _pageTitleLabel.Appearance.Options.UseFont = true;
         _pageTitleLabel.Appearance.Options.UseForeColor = true;
         _pageTitleLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
@@ -262,73 +216,129 @@ public sealed class MainForm : XtraForm
             AutoSizeMode = LabelAutoSizeMode.None
         };
         _pageSubtitleLabel.Appearance.Font = ThemeTypography.Caption;
-        _pageSubtitleLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
         _pageSubtitleLabel.Appearance.Options.UseFont = true;
         _pageSubtitleLabel.Appearance.Options.UseForeColor = true;
         _pageSubtitleLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 
-        titleStack.Controls.Add(_pageTitleLabel, 0, 0);
-        titleStack.Controls.Add(_pageSubtitleLabel, 0, 1);
+        _titleStack.Controls.Add(_pageTitleLabel, 0, 0);
+        _titleStack.Controls.Add(_pageSubtitleLabel, 0, 1);
 
-        var actionsFlow = new FlowLayoutPanel
+        // Üst Sağ Araçlar: Avatar, Bildirim Zili, Tema Değiştirici, Tarih
+        _headerRightFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 248,
+            Width = 430,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
-            BackColor = ThemePalette.Surface,
-            Padding = new Padding(0, 9, 0, 0)
+            Padding = new Padding(0, 8, 0, 0)
         };
 
-        _primaryActionButton = new SimpleButton
+        _avatarPanel = new Panel
         {
-            Text = "Yeni Ders",
-            Width = 122,
-            Margin = Padding.Empty
+            Width = 34,
+            Height = 34,
+            Margin = Padding.Empty,
+            Cursor = Cursors.Hand
         };
-        _primaryActionButton.ImageOptions.SvgImage = SvgIcons.PlusWhite;
-        _primaryActionButton.ImageOptions.SvgImageSize = new Size(14, 14);
-        _primaryActionButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-        _primaryActionButton.ImageOptions.ImageToTextIndent = 6;
-        DesignSystem.StylePrimaryButton(_primaryActionButton);
-        _primaryActionButton.Click += (_, _) =>
-            XtraMessageBox.Show(this, "Hızlı ekleme formları Aşama 5 modüllerinde bağlanacaktır.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-
-        _refreshButton = new SimpleButton
+        _avatarPanel.Paint += (_, e) =>
         {
-            Text = "Yenile",
-            Width = 96,
-            Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0)
+            var p = ThemePalette.Current;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var brush = new SolidBrush(p.Primary);
+            e.Graphics.FillEllipse(brush, 0, 0, 33, 33);
+            TextRenderer.DrawText(
+                e.Graphics,
+                GetUserInitials(),
+                ThemeTypography.BodyStrong,
+                new Rectangle(0, 0, 34, 34),
+                p.PrimaryTextOnAccent,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         };
-        _refreshButton.ImageOptions.SvgImage = SvgIcons.Refresh;
-        _refreshButton.ImageOptions.SvgImageSize = new Size(14, 14);
-        _refreshButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-        _refreshButton.ImageOptions.ImageToTextIndent = 6;
-        DesignSystem.StyleSecondaryButton(_refreshButton);
-        _refreshButton.Click += async (_, _) => await _dashboardView.RefreshDataAsync();
 
-        actionsFlow.Controls.Add(_primaryActionButton);
-        actionsFlow.Controls.Add(_refreshButton);
+        _bellPanel = new Panel
+        {
+            Width = 34,
+            Height = 34,
+            Margin = new Padding(0, 0, 10, 0),
+            Cursor = Cursors.Hand
+        };
+        _bellPanel.Paint += (_, e) =>
+        {
+            var p = ThemePalette.Current;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var svg = SvgIcons.Get("bell", p.TextSecondary);
+            using var bmp = SvgBitmap.Create(svg).Render(new Size(18, 18), null);
+            e.Graphics.DrawImage(bmp, 7, 8, 18, 18);
 
-        headerPanel.Controls.Add(titleStack);
-        headerPanel.Controls.Add(actionsFlow);
+            using var badgeBrush = new SolidBrush(ColorTranslator.FromHtml("#EF4444"));
+            e.Graphics.FillEllipse(badgeBrush, 18, 2, 14, 14);
+            TextRenderer.DrawText(
+                e.Graphics,
+                "2",
+                new Font(ThemeTypography.Caption.FontFamily, 7f, FontStyle.Bold),
+                new Rectangle(18, 2, 14, 14),
+                Color.White,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        };
+        _bellPanel.Click += (_, _) => NavigateTo("attendance");
+
+        _themeToggleButton = new SimpleButton
+        {
+            Width = 112,
+            Height = 34,
+            Margin = new Padding(0, 0, 10, 0)
+        };
+        _themeToggleButton.ImageOptions.SvgImageSize = new Size(15, 15);
+        _themeToggleButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+        _themeToggleButton.ImageOptions.ImageToTextIndent = 6;
+        _themeToggleButton.Click += (_, _) => ThemePalette.ToggleMode();
+
+        _dateChip = new Panel
+        {
+            Width = 172,
+            Height = 34,
+            Margin = new Padding(0, 0, 10, 0)
+        };
+        _dateChip.Paint += (_, e) =>
+        {
+            var p = ThemePalette.Current;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var svg = SvgIcons.Get("schedule", p.TextSecondary);
+            using var bmp = SvgBitmap.Create(svg).Render(new Size(15, 15), null);
+            e.Graphics.DrawImage(bmp, 4, 9, 15, 15);
+
+            string dateText = DateTime.Now.ToString("d MMMM yyyy, dddd", new CultureInfo("tr-TR"));
+            TextRenderer.DrawText(
+                e.Graphics,
+                dateText,
+                ThemeTypography.Caption,
+                new Rectangle(24, 0, _dateChip.Width - 24, _dateChip.Height),
+                p.TextSecondary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
+
+        _headerRightFlow.Controls.Add(_avatarPanel);
+        _headerRightFlow.Controls.Add(_bellPanel);
+        _headerRightFlow.Controls.Add(_themeToggleButton);
+        _headerRightFlow.Controls.Add(_dateChip);
+
+        _headerPanel.Controls.Add(_titleStack);
+        _headerPanel.Controls.Add(_headerRightFlow);
 
         _navigationFrame = new NavigationFrame
         {
             Dock = DockStyle.Fill,
-            AllowTransitionAnimation = DefaultBoolean.False,
-            BackColor = ThemePalette.PageBackground
+            AllowTransitionAnimation = DefaultBoolean.False
         };
 
-        rightContainer.Controls.Add(_navigationFrame);
-        rightContainer.Controls.Add(headerDivider);
-        rightContainer.Controls.Add(headerPanel);
+        _rightContainer.Controls.Add(_navigationFrame);
+        _rightContainer.Controls.Add(_headerPanel);
 
-        Controls.Add(rightContainer);
-        Controls.Add(verticalDivider);
-        Controls.Add(leftContainer);
+        Controls.Add(_rightContainer);
+        Controls.Add(_verticalDivider);
+        Controls.Add(_leftContainer);
 
-        // Sistem tepsisi iskeleti
+        // Sistem tepsisi
         var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Uygulamayı Aç", null, (_, _) => RestoreFromTray());
         trayMenu.Items.Add("Çıkış", null, (_, _) => Close());
@@ -342,29 +352,96 @@ public sealed class MainForm : XtraForm
         };
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
 
+        _dashboardView.NavigationRequested += (_, key) => NavigateTo(key);
+
         BuildNavigation();
+        ApplyTheme();
         NavigateTo("dashboard");
+
+        ThemePalette.ThemeChanged += OnThemeChanged;
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        ThemePalette.ThemeChanged -= OnThemeChanged;
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _appIcon.Dispose();
         base.OnFormClosed(e);
     }
 
+    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
+
+    private void ApplyTheme()
+    {
+        var p = ThemePalette.Current;
+
+        BackColor = p.PageBackground;
+        _leftContainer.BackColor = p.SidebarBackground;
+        _brandPanel.BackColor = p.SidebarBackground;
+        _brandIconBox.BackColor = p.SidebarBackground;
+        _brandTextStack.BackColor = p.SidebarBackground;
+        _brandSubtitle.Appearance.ForeColor = p.SidebarMuted;
+        _statusFooter.BackColor = p.SidebarBackground;
+        _statusFooter.Invalidate();
+
+        _verticalDivider.BackColor = p.Border;
+        _rightContainer.BackColor = p.PageBackground;
+        _headerPanel.BackColor = p.PageBackground;
+        _titleStack.BackColor = p.PageBackground;
+        _headerRightFlow.BackColor = p.PageBackground;
+        _dateChip.BackColor = p.PageBackground;
+        _bellPanel.BackColor = p.PageBackground;
+        _avatarPanel.BackColor = p.PageBackground;
+        _navigationFrame.BackColor = p.PageBackground;
+
+        _pageTitleLabel.Appearance.ForeColor = p.TextPrimary;
+        _pageSubtitleLabel.Appearance.ForeColor = p.TextSecondary;
+
+        DesignSystem.StyleSidebar(_sidebar);
+        DesignSystem.StyleSecondaryButton(_themeToggleButton);
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        _themeToggleButton.Text = isDark ? "Açık Tema" : "Koyu Tema";
+        _themeToggleButton.ImageOptions.SvgImage = SvgIcons.Get(isDark ? "sun" : "moon", p.TextPrimary);
+
+        RefreshSidebarIcons();
+        _dateChip.Invalidate();
+        _bellPanel.Invalidate();
+        _avatarPanel.Invalidate();
+    }
+
+    private void RefreshSidebarIcons()
+    {
+        var p = ThemePalette.Current;
+        foreach (var kv in _pages)
+        {
+            bool isSelected = kv.Key == _activeKey;
+            kv.Value.NavItem.ImageOptions.SvgImage = SvgIcons.Get(
+                kv.Value.IconKey,
+                isSelected ? p.SidebarActiveFore : p.SidebarText);
+        }
+        _sidebar.Invalidate();
+    }
+
+    private string GetGreeting()
+    {
+        int hour = DateTime.Now.Hour;
+        string salutation = hour < 12 ? "Günaydın" : (hour < 18 ? "İyi günler" : "İyi akşamlar");
+        string name = _session.IsAuthenticated && !string.IsNullOrWhiteSpace(_session.CurrentUserFullName)
+            ? _session.CurrentUserFullName.Split(' ')[0]
+            : "Halit";
+        return $"{salutation}, {name}";
+    }
+
     private string GetUserInitials()
     {
         if (!_session.IsAuthenticated || string.IsNullOrWhiteSpace(_session.CurrentUserFullName))
         {
-            return "ÖH";
+            return "H";
         }
 
         var parts = _session.CurrentUserFullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2
-            ? $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant()
-            : parts[0][0].ToString().ToUpperInvariant();
+        return parts[0][0].ToString().ToUpperInvariant();
     }
 
     private void RestoreFromTray()
@@ -376,7 +453,7 @@ public sealed class MainForm : XtraForm
 
     private void BuildNavigation()
     {
-        var academicGroup = new AccordionControlElement
+        var mainGroup = new AccordionControlElement
         {
             Style = ElementStyle.Group,
             Text = "AKADEMİK",
@@ -386,27 +463,22 @@ public sealed class MainForm : XtraForm
         var toolsGroup = new AccordionControlElement
         {
             Style = ElementStyle.Group,
-            Text = "ARAÇLAR",
+            Text = "SİSTEM",
             Expanded = true
         };
 
-        AddNavItem(academicGroup, "dashboard", "Genel Bakış", "Bugünkü dersler, devamsızlık özeti ve yaklaşan etkinlikler", "Yeni Ders", SvgIcons.Dashboard, _dashboardView);
-        AddNavItem(academicGroup, "courses", "Dersler", "Ders listesi ve devamsızlık sınır tanımları", "Yeni Ders", SvgIcons.Courses, new PlaceholderPageView("Ders Yönetimi", "Ders ekleme, düzenleme ve devamsızlık sınırı (%) tanımlama ekranı Aşama 5'te eklenecektir."));
-        AddNavItem(academicGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "Oturum Ekle", SvgIcons.Schedule, new PlaceholderPageView("Haftalık Ders Programı", "Çakışma kontrollü haftalık ders programı ekranı Aşama 5'te eklenecektir."));
-        AddNavItem(academicGroup, "attendance", "Yoklama", "Ders sonrası yoklama kayıtları ve girilmemiş oturumlar", "Yoklama Gir", SvgIcons.Attendance, new PlaceholderPageView("Yoklama ve Devamsızlık", "Katıldı / Katılmadı / İptal-Muaf kayıtları ve girilmemiş yoklamalar listesi Aşama 5'te eklenecektir."));
-        AddNavItem(academicGroup, "exams", "Sınavlar", "Yaklaşan sınav tarihleri ve sınav yerleri", "Sınav Ekle", SvgIcons.Exams, new PlaceholderPageView("Sınav Takvimi", "Derse bağlı veya genel sınav takibi Aşama 5'te eklenecektir."));
-        AddNavItem(academicGroup, "assignments", "Ödevler", "Teslim tarihi yaklaşan ödev ve görevler", "Ödev Ekle", SvgIcons.Assignments, new PlaceholderPageView("Ödev ve Görevler", "Tamamlanma takipli ödev/görev yönetimi Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "dashboard", "Genel Bakış", "Bugünkü akademik durumun aşağıda.", "dashboard", _dashboardView);
+        AddNavItem(mainGroup, "courses", "Dersler", "Ders listesi ve devamsızlık sınır tanımları", "courses", new PlaceholderPageView("Ders Yönetimi", "DevExpress GridControl tabanlı ders ekleme, düzenleme ve devamsızlık sınırı (%) tanımlama ekranı Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "schedule", new PlaceholderPageView("Haftalık Ders Programı", "Çakışma kontrollü haftalık ders programı ekranı Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "attendance", "Yoklama", "Ders sonrası yoklama kayıtları ve girilmemiş oturumlar", "attendance", new PlaceholderPageView("Yoklama ve Devamsızlık", "Katıldı / Katılmadı / İptal-Muaf kayıtları ve girilmemiş yoklamalar listesi Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "exams", "Sınavlar", "Yaklaşan sınav tarihleri ve sınav yerleri", "exams", new PlaceholderPageView("Sınav Takvimi", "Derse bağlı veya genel sınav takibi Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "assignments", "Ödevler", "Teslim tarihi yaklaşan ödev ve görevler", "assignments", new PlaceholderPageView("Ödev ve Görevler", "Tamamlanma takipli ödev/görev yönetimi Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "ai-import", "AI Program Aktar", "Ekran görüntüsü veya metinden ders programı aktarma", "ai-import", new PlaceholderPageView("Yapay Zekâ Program Aktarma", "Gemini API destekli otomatik ders programı ayrıştırma modülü Aşama 6'da eklenecektir."));
 
-        AddNavItem(toolsGroup, "ai-import", "AI Program Aktar", "Ekran görüntüsü veya metinden ders programı aktarma", "Görsel Seç", SvgIcons.AiImport, new PlaceholderPageView("Yapay Zekâ Program Aktarma", "Gemini API destekli otomatik ders programı ayrıştırma modülü Aşama 6'da eklenecektir."));
-        AddNavItem(toolsGroup, "settings", "Ayarlar", "Hesap, varsayılan hatırlatma süresi ve bildirim tercihleri", "Kaydet", SvgIcons.Settings, new PlaceholderPageView("Profil ve Ayarlar", "Varsayılan ders öncesi hatırlatma süresi ve hesap ayarları Aşama 5'te eklenecektir."));
+        AddNavItem(toolsGroup, "settings", "Ayarlar", "Hesap, tema ve varsayılan hatırlatma süresi", "settings", new PlaceholderPageView("Profil ve Ayarlar", "Varsayılan ders öncesi hatırlatma süresi ve hesap ayarları Aşama 5'te eklenecektir."));
 
-        _sidebar.Elements.Add(academicGroup);
+        _sidebar.Elements.Add(mainGroup);
         _sidebar.Elements.Add(toolsGroup);
-
-        if (academicGroup.Elements.Count > 0)
-        {
-            _sidebar.SelectedElement = academicGroup.Elements[0];
-        }
     }
 
     private void AddNavItem(
@@ -414,8 +486,7 @@ public sealed class MainForm : XtraForm
         string key,
         string caption,
         string subtitle,
-        string primaryActionText,
-        SvgImage icon,
+        string iconKey,
         Control view)
     {
         var item = new AccordionControlElement
@@ -425,8 +496,7 @@ public sealed class MainForm : XtraForm
             Tag = key,
             Height = 40
         };
-        item.ImageOptions.SvgImage = icon;
-        item.ImageOptions.SvgImageSize = new Size(16, 16);
+        item.ImageOptions.SvgImageSize = new Size(17, 17);
         group.Elements.Add(item);
 
         var page = new NavigationPage
@@ -438,7 +508,7 @@ public sealed class MainForm : XtraForm
         page.Controls.Add(view);
         _navigationFrame.Pages.Add(page);
 
-        _pages[key] = (page, caption, subtitle, primaryActionText);
+        _pages[key] = (page, item, iconKey, caption, subtitle);
     }
 
     private void Sidebar_ElementClick(object? sender, ElementClickEventArgs e)
@@ -456,9 +526,11 @@ public sealed class MainForm : XtraForm
             return;
         }
 
+        _activeKey = key;
         _navigationFrame.SelectedPage = entry.Page;
-        _pageTitleLabel.Text = entry.Title;
+        _sidebar.SelectedElement = entry.NavItem;
+        _pageTitleLabel.Text = key == "dashboard" ? GetGreeting() : entry.Title;
         _pageSubtitleLabel.Text = entry.Subtitle;
-        _primaryActionButton.Text = entry.PrimaryActionText;
+        RefreshSidebarIcons();
     }
 }

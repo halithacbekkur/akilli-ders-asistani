@@ -4,56 +4,79 @@ using DevExpress.XtraEditors;
 namespace AkilliAsistan.Desktop.Controls;
 
 /// <summary>
-/// Aşama 5 ve 6'da geliştirilecek modüller için tutarlı yer tutucu ekran.
+/// Aşama 5 ve 6'da geliştirilecek modüller için Açık/Koyu tema uyumlu yer tutucu ekran.
 /// </summary>
 public sealed class PlaceholderPageView : XtraUserControl
 {
+    private readonly TableLayoutPanel _container;
+    private readonly LabelControl _heading;
+    private readonly LabelControl _desc;
+
     public PlaceholderPageView(string title, string description)
     {
         Dock = DockStyle.Fill;
-        BackColor = ThemePalette.PageBackground;
         Padding = new Padding(ThemeSpacing.OuterMargin);
 
         var card = new ModernCardPanel { Dock = DockStyle.Fill };
 
-        var container = new TableLayoutPanel
+        _container = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             Height = 120,
             ColumnCount = 1,
-            RowCount = 2,
-            BackColor = ThemePalette.Surface
+            RowCount = 2
         };
-        container.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        container.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
-        container.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        _container.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        _container.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
+        _container.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        var heading = new LabelControl
+        _heading = new LabelControl
         {
             Text = title,
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None
         };
-        heading.Appearance.Font = ThemeTypography.SectionTitle;
-        heading.Appearance.ForeColor = ThemePalette.TextPrimary;
-        heading.Appearance.Options.UseFont = true;
-        heading.Appearance.Options.UseForeColor = true;
+        _heading.Appearance.Font = ThemeTypography.SectionTitle;
+        _heading.Appearance.Options.UseFont = true;
+        _heading.Appearance.Options.UseForeColor = true;
 
-        var desc = new LabelControl
+        _desc = new LabelControl
         {
             Text = description,
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.Vertical
         };
-        desc.Appearance.Font = ThemeTypography.Body;
-        desc.Appearance.ForeColor = ThemePalette.TextSecondary;
-        desc.Appearance.Options.UseFont = true;
-        desc.Appearance.Options.UseForeColor = true;
+        _desc.Appearance.Font = ThemeTypography.Body;
+        _desc.Appearance.Options.UseFont = true;
+        _desc.Appearance.Options.UseForeColor = true;
 
-        container.Controls.Add(heading, 0, 0);
-        container.Controls.Add(desc, 0, 1);
+        _container.Controls.Add(_heading, 0, 0);
+        _container.Controls.Add(_desc, 0, 1);
 
-        card.Controls.Add(container);
+        card.Controls.Add(_container);
         Controls.Add(card);
+
+        ApplyTheme();
+        ThemePalette.ThemeChanged += OnThemeChanged;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            ThemePalette.ThemeChanged -= OnThemeChanged;
+        }
+        base.Dispose(disposing);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
+
+    private void ApplyTheme()
+    {
+        var p = ThemePalette.Current;
+        BackColor = p.PageBackground;
+        _container.BackColor = p.Surface;
+        _heading.Appearance.ForeColor = p.TextPrimary;
+        _desc.Appearance.ForeColor = p.TextSecondary;
     }
 }

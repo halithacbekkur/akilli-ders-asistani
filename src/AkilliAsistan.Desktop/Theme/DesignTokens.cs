@@ -2,42 +2,167 @@ using System.Drawing.Text;
 
 namespace AkilliAsistan.Desktop.Theme;
 
+public enum AppThemeMode
+{
+    Light,
+    Dark
+}
+
 /// <summary>
-/// Slate & Deep Teal merkezi renk paleti.
-/// Uygulamanın tüm ekranları yalnızca bu sabitleri kullanır.
+/// Tek bir tema moduna (Açık veya Koyu) ait tüm anlamsal renk tokenları.
+/// </summary>
+public sealed record ThemePaletteColors(
+    Color PageBackground,
+    Color Surface,
+    Color SurfaceSubtle,
+    Color SurfaceHover,
+    Color Border,
+    Color SidebarBackground,
+    Color SidebarHover,
+    Color SidebarActiveBack,
+    Color SidebarActiveFore,
+    Color SidebarText,
+    Color SidebarMuted,
+    Color Primary,
+    Color PrimaryHover,
+    Color PrimarySoft,
+    Color PrimaryTextOnAccent,
+    Color TextPrimary,
+    Color TextSecondary,
+    Color TextMuted,
+    Color CalloutBack,
+    Color CalloutBorder,
+    Color CalloutFore,
+    Color SafeBack,
+    Color SafeFore,
+    Color WarningBack,
+    Color WarningFore,
+    Color CriticalBack,
+    Color CriticalFore,
+    Color ExceededBack,
+    Color ExceededFore,
+    Color InfoBack,
+    Color InfoFore,
+    Color RingTrack,
+    Color RingProgress);
+
+/// <summary>
+/// Merkezi Açık ve Koyu tema yöneticisi.
+/// Tüm ekranlar bu sınıf üzerinden dinamik olarak güncellenir.
 /// </summary>
 public static class ThemePalette
 {
-    // Yüzey ve zeminler
-    public static readonly Color PageBackground = ColorTranslator.FromHtml("#F7F8FA");
-    public static readonly Color Surface = ColorTranslator.FromHtml("#FFFFFF");
-    public static readonly Color SidebarBackground = ColorTranslator.FromHtml("#FFFFFF");
-    public static readonly Color SurfaceHover = ColorTranslator.FromHtml("#F1F5F9");
-    public static readonly Color Border = ColorTranslator.FromHtml("#E5E7EB");
+    public static readonly ThemePaletteColors Light = new(
+        PageBackground: ColorTranslator.FromHtml("#F3F6F6"),
+        Surface: ColorTranslator.FromHtml("#FFFFFF"),
+        SurfaceSubtle: ColorTranslator.FromHtml("#F8FAFA"),
+        SurfaceHover: ColorTranslator.FromHtml("#EDF2F2"),
+        Border: ColorTranslator.FromHtml("#E2E8F0"),
+        SidebarBackground: ColorTranslator.FromHtml("#0B3B3C"),
+        SidebarHover: ColorTranslator.FromHtml("#124C4D"),
+        SidebarActiveBack: ColorTranslator.FromHtml("#FFFFFF"),
+        SidebarActiveFore: ColorTranslator.FromHtml("#0B3B3C"),
+        SidebarText: ColorTranslator.FromHtml("#D7ECEB"),
+        SidebarMuted: ColorTranslator.FromHtml("#82B3B4"),
+        Primary: ColorTranslator.FromHtml("#0F766E"),
+        PrimaryHover: ColorTranslator.FromHtml("#115E59"),
+        PrimarySoft: ColorTranslator.FromHtml("#E6F5F3"),
+        PrimaryTextOnAccent: ColorTranslator.FromHtml("#FFFFFF"),
+        TextPrimary: ColorTranslator.FromHtml("#0F172A"),
+        TextSecondary: ColorTranslator.FromHtml("#64748B"),
+        TextMuted: ColorTranslator.FromHtml("#94A3B8"),
+        CalloutBack: ColorTranslator.FromHtml("#E6F5F3"),
+        CalloutBorder: ColorTranslator.FromHtml("#B9E5DF"),
+        CalloutFore: ColorTranslator.FromHtml("#0B3B3C"),
+        SafeBack: ColorTranslator.FromHtml("#E6F6EC"),
+        SafeFore: ColorTranslator.FromHtml("#15803D"),
+        WarningBack: ColorTranslator.FromHtml("#FEF3C7"),
+        WarningFore: ColorTranslator.FromHtml("#B45309"),
+        CriticalBack: ColorTranslator.FromHtml("#FEE2E2"),
+        CriticalFore: ColorTranslator.FromHtml("#B91C1C"),
+        ExceededBack: ColorTranslator.FromHtml("#FECACA"),
+        ExceededFore: ColorTranslator.FromHtml("#991B1B"),
+        InfoBack: ColorTranslator.FromHtml("#E0F2FE"),
+        InfoFore: ColorTranslator.FromHtml("#0369A1"),
+        RingTrack: ColorTranslator.FromHtml("#E2E8F0"),
+        RingProgress: ColorTranslator.FromHtml("#0F766E"));
 
-    // Birincil vurgu (Deep Teal)
-    public static readonly Color Primary = ColorTranslator.FromHtml("#0F766E");
-    public static readonly Color PrimaryHover = ColorTranslator.FromHtml("#115E59");
-    public static readonly Color PrimarySoft = ColorTranslator.FromHtml("#F0FDFA");
-    public static readonly Color PrimaryTextOnAccent = ColorTranslator.FromHtml("#FFFFFF");
+    public static readonly ThemePaletteColors Dark = new(
+        PageBackground: ColorTranslator.FromHtml("#081214"),
+        Surface: ColorTranslator.FromHtml("#101C1F"),
+        SurfaceSubtle: ColorTranslator.FromHtml("#152529"),
+        SurfaceHover: ColorTranslator.FromHtml("#1A2D32"),
+        Border: ColorTranslator.FromHtml("#1E3237"),
+        SidebarBackground: ColorTranslator.FromHtml("#07191B"),
+        SidebarHover: ColorTranslator.FromHtml("#0E2B2E"),
+        SidebarActiveBack: ColorTranslator.FromHtml("#114B4B"),
+        SidebarActiveFore: ColorTranslator.FromHtml("#E6FFFA"),
+        SidebarText: ColorTranslator.FromHtml("#CBD5E1"),
+        SidebarMuted: ColorTranslator.FromHtml("#64748B"),
+        Primary: ColorTranslator.FromHtml("#14B8A6"),
+        PrimaryHover: ColorTranslator.FromHtml("#0D9488"),
+        PrimarySoft: ColorTranslator.FromHtml("#103235"),
+        PrimaryTextOnAccent: ColorTranslator.FromHtml("#042F2E"),
+        TextPrimary: ColorTranslator.FromHtml("#F1F5F9"),
+        TextSecondary: ColorTranslator.FromHtml("#94A3B8"),
+        TextMuted: ColorTranslator.FromHtml("#64748B"),
+        CalloutBack: ColorTranslator.FromHtml("#0E2B2B"),
+        CalloutBorder: ColorTranslator.FromHtml("#154B4A"),
+        CalloutFore: ColorTranslator.FromHtml("#5EEAD4"),
+        SafeBack: ColorTranslator.FromHtml("#0F2E22"),
+        SafeFore: ColorTranslator.FromHtml("#34D399"),
+        WarningBack: ColorTranslator.FromHtml("#33220B"),
+        WarningFore: ColorTranslator.FromHtml("#FBBF24"),
+        CriticalBack: ColorTranslator.FromHtml("#351418"),
+        CriticalFore: ColorTranslator.FromHtml("#F87171"),
+        ExceededBack: ColorTranslator.FromHtml("#45151B"),
+        ExceededFore: ColorTranslator.FromHtml("#FCA5A5"),
+        InfoBack: ColorTranslator.FromHtml("#0F2537"),
+        InfoFore: ColorTranslator.FromHtml("#60A5FA"),
+        RingTrack: ColorTranslator.FromHtml("#1E3237"),
+        RingProgress: ColorTranslator.FromHtml("#14B8A6"));
 
-    // Metin hiyerarşisi
-    public static readonly Color TextPrimary = ColorTranslator.FromHtml("#111827");
-    public static readonly Color TextSecondary = ColorTranslator.FromHtml("#6B7280");
-    public static readonly Color TextMuted = ColorTranslator.FromHtml("#9CA3AF");
+    public static AppThemeMode CurrentMode { get; private set; } = AppThemeMode.Light;
+    public static ThemePaletteColors Current => CurrentMode == AppThemeMode.Dark ? Dark : Light;
+    public static event EventHandler? ThemeChanged;
 
-    // Devamsızlık risk rozetleri (yumuşak zemin + koyu metin)
-    public static readonly Color SafeBack = ColorTranslator.FromHtml("#ECFDF5");
-    public static readonly Color SafeFore = ColorTranslator.FromHtml("#15803D");
+    public static void SetMode(AppThemeMode mode)
+    {
+        if (CurrentMode == mode)
+        {
+            return;
+        }
 
-    public static readonly Color WarningBack = ColorTranslator.FromHtml("#FFFBEB");
-    public static readonly Color WarningFore = ColorTranslator.FromHtml("#B45309");
+        CurrentMode = mode;
+        DesignSystem.ApplyDevExpressSkin(mode);
+        ThemeChanged?.Invoke(null, EventArgs.Empty);
+    }
 
-    public static readonly Color CriticalBack = ColorTranslator.FromHtml("#FEF2F2");
-    public static readonly Color CriticalFore = ColorTranslator.FromHtml("#B91C1C");
+    public static void ToggleMode()
+        => SetMode(CurrentMode == AppThemeMode.Light ? AppThemeMode.Dark : AppThemeMode.Light);
 
-    public static readonly Color ExceededBack = ColorTranslator.FromHtml("#FEE2E2");
-    public static readonly Color ExceededFore = ColorTranslator.FromHtml("#991B1B");
+    // Kısayol erişim özellikleri
+    public static Color PageBackground => Current.PageBackground;
+    public static Color Surface => Current.Surface;
+    public static Color SurfaceSubtle => Current.SurfaceSubtle;
+    public static Color SurfaceHover => Current.SurfaceHover;
+    public static Color Border => Current.Border;
+    public static Color SidebarBackground => Current.SidebarBackground;
+    public static Color Primary => Current.Primary;
+    public static Color PrimaryHover => Current.PrimaryHover;
+    public static Color PrimarySoft => Current.PrimarySoft;
+    public static Color PrimaryTextOnAccent => Current.PrimaryTextOnAccent;
+    public static Color TextPrimary => Current.TextPrimary;
+    public static Color TextSecondary => Current.TextSecondary;
+    public static Color TextMuted => Current.TextMuted;
+    public static Color SafeBack => Current.SafeBack;
+    public static Color SafeFore => Current.SafeFore;
+    public static Color WarningBack => Current.WarningBack;
+    public static Color WarningFore => Current.WarningFore;
+    public static Color CriticalBack => Current.CriticalBack;
+    public static Color CriticalFore => Current.CriticalFore;
+    public static Color ExceededBack => Current.ExceededBack;
+    public static Color ExceededFore => Current.ExceededFore;
 }
 
 /// <summary>
@@ -119,10 +244,10 @@ public static class ThemeSpacing
     public const int CardPadding = 16;
     public const int GridRowHeight = 34;
     public const int GridHeaderHeight = 36;
-    public const int SidebarWidth = 240;
+    public const int SidebarWidth = 236;
     public const int HeaderHeight = 72;
     public const int ButtonHeight = 34;
-    public const int CardCornerRadius = 8;
-    public const int ButtonCornerRadius = 6;
+    public const int CardCornerRadius = 10;
+    public const int ButtonCornerRadius = 7;
     public const int PillCornerRadius = 6;
 }

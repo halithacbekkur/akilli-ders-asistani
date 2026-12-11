@@ -1,0 +1,248 @@
+using System.Drawing.Drawing2D;
+using AkilliAsistan.Desktop.Theme;
+using DevExpress.Utils.Svg;
+
+namespace AkilliAsistan.Desktop.Controls;
+
+public sealed record TimelineLessonItem(
+    string StartTime,
+    string CourseName,
+    string Classroom,
+    string StatusText,
+    TimelineLessonState State);
+
+public enum TimelineLessonState
+{
+    Completed,
+    UpcomingSoon,
+    PendingAttendance,
+    Planned
+}
+
+/// <summary>
+/// Dikey zaman çizelgesi (Timeline) biçiminde Bugünkü Ders Programı ve "Sonraki dersine X dk kaldı" kartı.
+/// </summary>
+public sealed class DailyTimelineControl : Control
+{
+    private IReadOnlyList<TimelineLessonItem> _items = Array.Empty<TimelineLessonItem>();
+    private string _calloutTitle = "Bugün için kalan ders bulunmuyor.";
+    private string _calloutSubtitle = "Programını Haftalık Program sekmesinden düzenleyebilirsin.";
+    private Rectangle _linkRect;
+
+    public event EventHandler? ViewAllClicked;
+
+    public DailyTimelineControl()
+    {
+        SetStyle(
+            ControlStyles.UserPaint |
+            ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer |
+            ControlStyles.ResizeRedraw,
+            true);
+
+        ThemePalette.ThemeChanged += OnThemeChanged;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            ThemePalette.ThemeChanged -= OnThemeChanged;
+        }
+        base.Dispose(disposing);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => Invalidate();
+
+    public void SetData(IReadOnlyList<TimelineLessonItem> items, string calloutTitle, string calloutSubtitle)
+    {
+        _items = items;
+        _calloutTitle = calloutTitle;
+        _calloutSubtitle = calloutSubtitle;
+        Invalidate();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        Cursor = _linkRect.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        if (_linkRect.Contains(e.Location))
+        {
+            ViewAllClicked?.Invoke(this, EventArgs.Empty);
+        }
+        base.OnMouseClick(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var p = ThemePalette.Current;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(p.PageBackground);
+
+        // Kart dış çerçeve
+        var cardRect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        using (var path = ModernCardPanel.CreateRoundedPath(cardRect, ThemeSpacing.CardCornerRadius))
+        using (var fill = new SolidBrush(p.Surface))
+        using (var border = new Pen(p.Border, 1f))
+        {
+            g.FillPath(fill, path);
+            g.DrawPath(border, path);
+        }
+
+        int pad = 18;
+
+        // Üst başlık
+        var headerIcon = SvgIcons.Get("schedule", p.Primary);
+        using (var bmp = SvgBitmap.Create(headerIcon).Render(new Size(18, 18), null))
+        {
+            g.DrawImage(bmp, pad, pad + 2, 18, 18);
+        }
+
+        TextRenderer.DrawText(
+            g,
+            "Bugünkü Ders Programı",
+            ThemeTypography.SectionTitle,
+            new Rectangle(pad + 26, pad, Width - 180, 24),
+            p.TextPrimary,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+        string linkText = "Tüm Program →";
+        var linkSize = TextRenderer.MeasureText(linkText, ThemeTypography.Caption);
+        _linkRect = new Rectangle(Width - pad - linkSize.Width - 4, pad + 2, linkSize.Width + 4, 22);
+        TextRenderer.DrawText(
+            g,
+            linkText,
+            ThemeTypography.Caption,
+            _linkRect,
+            p.Primary,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+
+        // Alt callout bandı ölçüsü
+        int calloutHeight = 56;
+        int calloutY = Height - pad - calloutHeight;
+
+        // Timeline satırları
+        int startY = pad + 40;
+        int availHeight = Math.Max(60, calloutY - startY - 12);
+        int rowHeight = _items.Count > 0 ? Math.Clamp(availHeight / Math.Max(_items.Count, 1), 48, 60) : 52;
+        int timelineX = pad + 66;
+
+        if (_items.Count == 0)
+        {
+            TextRenderer.DrawText(
+                g,
+                "Bugün planlı ders oturumu bulunmuyor.",
+                ThemeTypography.Body,
+                new Rectangle(pad, startY + 12, Width - pad * 2, 28),
+                p.TextSecondary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        }
+        else
+        {
+            if (_items.Count > 1)
+            {
+                int firstDotY = startY + rowHeight / 2;
+                int lastDotY = startY + (_items.Count - 1) * rowHeight + rowHeight / 2;
+                using var linePen = new Pen(p.Border, 1.5f);
+                g.DrawLine(linePen, timelineX, firstDotY, timelineX, lastDotY);
+            }
+
+            for (int i = 0; i < _items.Count; i++)
+            {
+                var item = _items[i];
+                int rowY = startY + i * rowHeight;
+                int midY = rowY + rowHeight / 2;
+
+                // Saat
+                TextRenderer.DrawText(
+                    g,
+                    item.StartTime,
+                    ThemeTypography.BodyStrong,
+                    new Rectangle(pad, midY - 11, 52, 22),
+                    p.TextSecondary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+                // Nokta
+                Color dotColor = item.State is TimelineLessonState.Completed or TimelineLessonState.UpcomingSoon
+                    ? p.Primary
+                    : (item.State == TimelineLessonState.PendingAttendance ? p.WarningFore : p.TextMuted);
+                using (var dotBrush = new SolidBrush(dotColor))
+                {
+                    g.FillEllipse(dotBrush, timelineX - 4.5f, midY - 4.5f, 9f, 9f);
+                }
+
+                // Ders adı ve sınıf
+                int pillAreaWidth = 128;
+                int infoX = timelineX + 18;
+                int infoW = Math.Max(80, Width - infoX - pillAreaWidth - pad);
+
+                TextRenderer.DrawText(
+                    g,
+                    item.CourseName,
+                    ThemeTypography.BodyStrong,
+                    new Rectangle(infoX, midY - 20, infoW, 21),
+                    p.TextPrimary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+                TextRenderer.DrawText(
+                    g,
+                    item.Classroom,
+                    ThemeTypography.Caption,
+                    new Rectangle(infoX, midY + 1, infoW, 18),
+                    p.TextSecondary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+                // Durum rozeti
+                (Color pillBack, Color pillFore) = item.State switch
+                {
+                    TimelineLessonState.Completed => (p.SafeBack, p.SafeFore),
+                    TimelineLessonState.UpcomingSoon => (p.WarningBack, p.WarningFore),
+                    TimelineLessonState.PendingAttendance => (p.WarningBack, p.WarningFore),
+                    _ => (p.InfoBack, p.InfoFore)
+                };
+
+                var pillTextSize = TextRenderer.MeasureText(item.StatusText, ThemeTypography.Caption);
+                int pillW = Math.Min(pillAreaWidth, pillTextSize.Width + 18);
+                int pillX = Width - pad - pillW;
+                DesignSystem.DrawPill(g, pillX, midY - 12, pillW, 24, item.StatusText, pillBack, pillFore);
+            }
+        }
+
+        // Alt "Sonraki dersine X dakika kaldı" şeridi
+        var calloutRect = new RectangleF(pad, calloutY, Width - pad * 2, calloutHeight);
+        using (var cPath = ModernCardPanel.CreateRoundedPath(calloutRect, 8f))
+        using (var cFill = new SolidBrush(p.CalloutBack))
+        using (var cBorder = new Pen(p.CalloutBorder, 1f))
+        {
+            g.FillPath(cFill, cPath);
+            g.DrawPath(cBorder, cPath);
+        }
+
+        var clockSvg = SvgIcons.Get("clock", p.Primary);
+        using (var clockBmp = SvgBitmap.Create(clockSvg).Render(new Size(20, 20), null))
+        {
+            g.DrawImage(clockBmp, pad + 14, calloutY + (calloutHeight - 20) / 2, 20, 20);
+        }
+
+        TextRenderer.DrawText(
+            g,
+            _calloutTitle,
+            ThemeTypography.BodyStrong,
+            new Rectangle(pad + 44, calloutY + 9, Width - pad * 2 - 56, 20),
+            p.CalloutFore,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        TextRenderer.DrawText(
+            g,
+            _calloutSubtitle,
+            ThemeTypography.Caption,
+            new Rectangle(pad + 44, calloutY + 29, Width - pad * 2 - 56, 18),
+            p.TextSecondary,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+    }
+}
