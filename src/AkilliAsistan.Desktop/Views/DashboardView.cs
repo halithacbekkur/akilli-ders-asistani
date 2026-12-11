@@ -62,7 +62,7 @@ public sealed class DashboardView : XtraUserControl
             Padding = Padding.Empty
         };
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104f));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112f));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         // 1) Üst 4 KPI Kartı
@@ -148,9 +148,9 @@ public sealed class DashboardView : XtraUserControl
             Padding = Padding.Empty
         };
         _rightColumn.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 38f));
         _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 37f));
-        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
+        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 36f));
+        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 27f));
 
         _examsCard = new CompactListCardControl
         {
@@ -350,7 +350,7 @@ public sealed class DashboardView : XtraUserControl
                 date == now.Date));
         }
 
-        string range = $"{monday:d} – {sunday.ToString("d MMMM yyyy", tr)}";
+        string range = $"{monday.Day} – {sunday.ToString("d MMMM yyyy", tr)}";
         _weeklyStrip.SetData(range, days);
     }
 
@@ -442,14 +442,14 @@ public sealed class DashboardView : XtraUserControl
             }
 
             int pad = 16;
-            int btnW = 108;
-            int btnH = 30;
+            int btnW = 116;
+            int btnH = 32;
             _buttonRect = new Rectangle(Width - pad - btnW, (Height - btnH) / 2, btnW, btnH);
 
             var svg = SvgIcons.Get("chart", p.Primary);
             using (var bmp = SvgBitmap.Create(svg).Render(new Size(18, 18), null))
             {
-                g.DrawImage(bmp, pad, (Height - 18) / 2 - 8, 18, 18);
+                g.DrawImage(bmp, pad, Math.Max(14, Height / 2 - 22), 18, 18);
             }
 
             int textX = pad + 26;
@@ -459,7 +459,7 @@ public sealed class DashboardView : XtraUserControl
                 g,
                 _title,
                 ThemeTypography.BodyStrong,
-                new Rectangle(textX, Math.Max(10, Height / 2 - 24), textW, 20),
+                new Rectangle(textX, Math.Max(10, Height / 2 - 28), textW, 22),
                 p.CalloutFore,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
@@ -467,7 +467,7 @@ public sealed class DashboardView : XtraUserControl
                 g,
                 _body,
                 ThemeTypography.Caption,
-                new Rectangle(textX, Math.Max(30, Height / 2 - 2), textW, 34),
+                new Rectangle(textX, Math.Max(32, Height / 2 - 4), textW, 40),
                 p.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
 

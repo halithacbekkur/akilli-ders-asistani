@@ -100,20 +100,20 @@ public sealed class DailyTimelineControl : Control
         var headerIcon = SvgIcons.Get("schedule", p.Primary);
         using (var bmp = SvgBitmap.Create(headerIcon).Render(new Size(18, 18), null))
         {
-            g.DrawImage(bmp, pad, pad + 2, 18, 18);
+            g.DrawImage(bmp, pad, pad + 5, 18, 18);
         }
 
         TextRenderer.DrawText(
             g,
             "Bugünkü Ders Programı",
             ThemeTypography.SectionTitle,
-            new Rectangle(pad + 26, pad, Width - 180, 24),
+            new Rectangle(pad + 26, pad, Width - 180, 28),
             p.TextPrimary,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         string linkText = "Tüm Program →";
         var linkSize = TextRenderer.MeasureText(linkText, ThemeTypography.Caption);
-        _linkRect = new Rectangle(Width - pad - linkSize.Width - 4, pad + 2, linkSize.Width + 4, 22);
+        _linkRect = new Rectangle(Width - pad - linkSize.Width - 6, pad + 3, linkSize.Width + 6, 24);
         TextRenderer.DrawText(
             g,
             linkText,

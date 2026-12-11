@@ -119,6 +119,7 @@ public sealed class MainForm : XtraForm
         _brandSubtitle.Appearance.Font = ThemeTypography.Caption;
         _brandSubtitle.Appearance.Options.UseFont = true;
         _brandSubtitle.Appearance.Options.UseForeColor = true;
+        _brandSubtitle.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
 
         _brandTextStack.Controls.Add(_brandTitle, 0, 0);
         _brandTextStack.Controls.Add(_brandSubtitle, 0, 1);
@@ -129,7 +130,7 @@ public sealed class MainForm : XtraForm
         _statusFooter = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 68,
+            Height = 76,
             Padding = new Padding(14, 8, 14, 14)
         };
         _statusFooter.Paint += (_, e) =>
@@ -142,13 +143,13 @@ public sealed class MainForm : XtraForm
             e.Graphics.FillPath(fill, path);
 
             using var dot = new SolidBrush(ColorTranslator.FromHtml("#34D399"));
-            e.Graphics.FillEllipse(dot, 26, 20, 8, 8);
+            e.Graphics.FillEllipse(dot, 26, 22, 8, 8);
 
             TextRenderer.DrawText(
                 e.Graphics,
                 "Sistem Çevrimiçi",
                 ThemeTypography.Caption,
-                new Rectangle(40, 14, _statusFooter.Width - 58, 18),
+                new Rectangle(40, 15, _statusFooter.Width - 58, 20),
                 Color.White,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
@@ -156,7 +157,7 @@ public sealed class MainForm : XtraForm
                 e.Graphics,
                 "v1.0.0 • Neon PostgreSQL",
                 ThemeTypography.Caption,
-                new Rectangle(40, 31, _statusFooter.Width - 58, 16),
+                new Rectangle(40, 35, _statusFooter.Width - 58, 18),
                 p.SidebarMuted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         };
@@ -164,7 +165,7 @@ public sealed class MainForm : XtraForm
         _sidebar = new AccordionControl
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(8, 4, 8, 4)
+            Padding = new Padding(4, 4, 4, 4)
         };
         _sidebar.ElementClick += Sidebar_ElementClick;
 
@@ -197,8 +198,8 @@ public sealed class MainForm : XtraForm
             Padding = Padding.Empty
         };
         _titleStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        _titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
-        _titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 20f));
+        _titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
+        _titleStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 22f));
 
         _pageTitleLabel = new LabelControl
         {

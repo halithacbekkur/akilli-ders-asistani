@@ -101,19 +101,19 @@ public sealed class CompactListCardControl : Control
         var svg = SvgIcons.Get(_iconKey, p.Primary);
         using (var bmp = SvgBitmap.Create(svg).Render(new Size(18, 18), null))
         {
-            g.DrawImage(bmp, pad, pad + 2, 18, 18);
+            g.DrawImage(bmp, pad, pad + 5, 18, 18);
         }
 
         TextRenderer.DrawText(
             g,
             _title,
             ThemeTypography.SectionTitle,
-            new Rectangle(pad + 26, pad, Width - 150, 24),
+            new Rectangle(pad + 26, pad, Width - 150, 28),
             p.TextPrimary,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         var linkSize = TextRenderer.MeasureText(_linkText, ThemeTypography.Caption);
-        _linkRect = new Rectangle(Width - pad - linkSize.Width - 4, pad + 2, linkSize.Width + 4, 22);
+        _linkRect = new Rectangle(Width - pad - linkSize.Width - 6, pad + 3, linkSize.Width + 6, 24);
         TextRenderer.DrawText(
             g,
             _linkText,
@@ -122,7 +122,7 @@ public sealed class CompactListCardControl : Control
             p.Primary,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
 
-        int y = pad + 38;
+        int y = pad + 42;
         if (_items.Count == 0)
         {
             TextRenderer.DrawText(

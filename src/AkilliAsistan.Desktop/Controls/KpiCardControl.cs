@@ -133,17 +133,17 @@ public sealed class KpiCardControl : Control
             g,
             _valueText,
             ThemeTypography.KpiValue,
-            new Rectangle(textX, centerY - 26, textWidth, 30),
+            new Rectangle(textX, centerY - 30, textWidth, 40),
             p.TextPrimary,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
         TextRenderer.DrawText(
             g,
             _labelText,
             ThemeTypography.Caption,
-            new Rectangle(textX, centerY + 6, textWidth, 20),
+            new Rectangle(textX, centerY + 10, textWidth, 22),
             p.TextSecondary,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
         if (!_isRingMode)
         {

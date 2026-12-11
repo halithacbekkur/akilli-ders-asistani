@@ -29,8 +29,14 @@ public static class DesignSystem
 
     public static void ApplyDevExpressSkin(AppThemeMode mode)
     {
-        string palette = mode == AppThemeMode.Dark ? "Darkness" : "Default";
-        UserLookAndFeel.Default.SetSkinStyle("WXI", palette);
+        if (mode == AppThemeMode.Dark)
+        {
+            UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Darkness);
+        }
+        else
+        {
+            UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Default);
+        }
     }
 
     public static void StyleForm(XtraForm form)
@@ -288,7 +294,7 @@ public static class DesignSystem
             button.Paint += (_, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                var rect = new RectangleF(0.5f, 0.5f, button.Width - 1.5f, button.Height - 1.5f);
+                var rect = new RectangleF(1f, 1f, button.Width - 2.5f, button.Height - 2.5f);
                 using var path = ModernCardPanel.CreateRoundedPath(rect, radius);
                 using var pen = new Pen(ThemePalette.Border, 1f);
                 e.Graphics.DrawPath(pen, path);
