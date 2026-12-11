@@ -25,6 +25,9 @@ public sealed class MainForm : XtraForm
     private readonly CoursesView _coursesView;
     private readonly ScheduleView _scheduleView;
     private readonly AttendanceView _attendanceView;
+    private readonly ExamsView _examsView;
+    private readonly AssignmentsView _assignmentsView;
+    private readonly SettingsView _settingsView;
     private readonly IUserSession _session;
     private readonly DesktopNotificationChannel _desktopChannel;
     private readonly INotificationCoordinator? _notificationCoordinator;
@@ -70,6 +73,9 @@ public sealed class MainForm : XtraForm
         CoursesView coursesView,
         ScheduleView scheduleView,
         AttendanceView attendanceView,
+        ExamsView examsView,
+        AssignmentsView assignmentsView,
+        SettingsView settingsView,
         IUserSession session,
         DesktopNotificationChannel desktopChannel,
         INotificationCoordinator? notificationCoordinator = null,
@@ -80,6 +86,9 @@ public sealed class MainForm : XtraForm
         _coursesView = coursesView;
         _scheduleView = scheduleView;
         _attendanceView = attendanceView;
+        _examsView = examsView;
+        _assignmentsView = assignmentsView;
+        _settingsView = settingsView;
         _session = session;
         _desktopChannel = desktopChannel;
         _notificationCoordinator = notificationCoordinator;
@@ -411,6 +420,10 @@ public sealed class MainForm : XtraForm
         _scheduleView.ScheduleChanged += async (_, _) => await RefreshAllModulesAsync();
         _attendanceView.AttendanceChanged += async (_, _) => await RefreshAllModulesAsync();
         _attendanceView.TestNotificationRequested += (_, _) => ShowDemoNotification();
+        _examsView.ExamsChanged += async (_, _) => await RefreshAllModulesAsync();
+        _assignmentsView.AssignmentsChanged += async (_, _) => await RefreshAllModulesAsync();
+        _settingsView.SettingsUpdated += async (_, _) => await RefreshAllModulesAsync();
+        _settingsView.LogoutRequested += (_, _) => PerformLogout();
 
         _desktopChannel.NotificationReceived += OnDesktopNotificationReceived;
 
@@ -465,6 +478,14 @@ public sealed class MainForm : XtraForm
         base.OnFormClosed(e);
     }
 
+    private void PerformLogout()
+    {
+        RememberMeStore.Clear();
+        _session.Clear();
+        LogoutRequested = true;
+        Close();
+    }
+
     private async Task RefreshAllModulesAsync()
     {
         var now = DateTime.Now;
@@ -472,6 +493,9 @@ public sealed class MainForm : XtraForm
         await _coursesView.RefreshDataAsync();
         await _scheduleView.RefreshDataAsync();
         await _attendanceView.RefreshDataAsync();
+        await _examsView.RefreshDataAsync();
+        await _assignmentsView.RefreshDataAsync();
+        await _settingsView.RefreshDataAsync();
         await UpdateBellBadgeAsync(now);
     }
 
@@ -682,11 +706,11 @@ public sealed class MainForm : XtraForm
         AddNavItem(mainGroup, "courses", "Dersler", "Ders listesi ve devamsızlık sınır tanımları", "courses", _coursesView);
         AddNavItem(mainGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "schedule", _scheduleView);
         AddNavItem(mainGroup, "attendance", "Yoklama", "Ders sonrası yoklama kayıtları ve girilmemiş oturumlar", "attendance", _attendanceView);
-        AddNavItem(mainGroup, "exams", "Sınavlar", "Yaklaşan sınav tarihleri ve sınav yerleri", "exams", new PlaceholderPageView("Sınav Takvimi", "Derse bağlı veya genel sınav takibi Aşama 5'te eklenecektir."));
-        AddNavItem(mainGroup, "assignments", "Ödevler", "Teslim tarihi yaklaşan ödev ve görevler", "assignments", new PlaceholderPageView("Ödev ve Görevler", "Tamamlanma takipli ödev/görev yönetimi Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "exams", "Sınavlar", "Yaklaşan sınav tarihleri ve sınav yerleri", "exams", _examsView);
+        AddNavItem(mainGroup, "assignments", "Ödevler", "Teslim tarihi yaklaşan ödev ve görevler", "assignments", _assignmentsView);
         AddNavItem(mainGroup, "ai-import", "AI Program Aktar", "Ekran görüntüsü veya metinden ders programı aktarma", "ai-import", new PlaceholderPageView("Yapay Zekâ Program Aktarma", "Gemini API destekli otomatik ders programı ayrıştırma modülü Aşama 6'da eklenecektir."));
 
-        AddNavItem(toolsGroup, "settings", "Ayarlar", "Hesap, tema ve varsayılan hatırlatma süresi", "settings", new PlaceholderPageView("Profil ve Ayarlar", "Varsayılan ders öncesi hatırlatma süresi ve hesap ayarları Aşama 5'te eklenecektir."));
+        AddNavItem(toolsGroup, "settings", "Ayarlar", "Hesap, tema ve varsayılan hatırlatma süresi", "settings", _settingsView);
 
         _sidebar.Elements.Add(mainGroup);
         _sidebar.Elements.Add(toolsGroup);
