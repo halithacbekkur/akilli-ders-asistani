@@ -1,10 +1,14 @@
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using AkilliAsistan.Core.Enums;
 using AkilliAsistan.Core.Interfaces;
+using AkilliAsistan.Core.Models;
 using AkilliAsistan.Desktop.Controls;
 using AkilliAsistan.Desktop.Infrastructure;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Desktop.Views;
+using AkilliAsistan.Services.DTOs;
+using AkilliAsistan.Services.Interfaces;
 using DevExpress.Utils;
 using DevExpress.Utils.Svg;
 using DevExpress.XtraBars.Navigation;
@@ -20,7 +24,16 @@ public sealed class MainForm : XtraForm
     private readonly DashboardView _dashboardView;
     private readonly CoursesView _coursesView;
     private readonly ScheduleView _scheduleView;
+    private readonly AttendanceView _attendanceView;
     private readonly IUserSession _session;
+    private readonly DesktopNotificationChannel _desktopChannel;
+    private readonly INotificationCoordinator? _notificationCoordinator;
+    private readonly IAttendanceService? _attendanceService;
+    private readonly IScheduleService? _scheduleService;
+
+    private int _pendingBellCount;
+    private bool _forceExit;
+    private bool _trayHintShown;
 
     public bool LogoutRequested { get; private set; }
 
@@ -52,12 +65,26 @@ public sealed class MainForm : XtraForm
     private string _activeKey = "dashboard";
     private readonly Dictionary<string, (NavigationPage Page, AccordionControlElement NavItem, string IconKey, string Title, string Subtitle)> _pages = new();
 
-    public MainForm(DashboardView dashboardView, CoursesView coursesView, ScheduleView scheduleView, IUserSession session)
+    public MainForm(
+        DashboardView dashboardView,
+        CoursesView coursesView,
+        ScheduleView scheduleView,
+        AttendanceView attendanceView,
+        IUserSession session,
+        DesktopNotificationChannel desktopChannel,
+        INotificationCoordinator? notificationCoordinator = null,
+        IAttendanceService? attendanceService = null,
+        IScheduleService? scheduleService = null)
     {
         _dashboardView = dashboardView;
         _coursesView = coursesView;
         _scheduleView = scheduleView;
+        _attendanceView = attendanceView;
         _session = session;
+        _desktopChannel = desktopChannel;
+        _notificationCoordinator = notificationCoordinator;
+        _attendanceService = attendanceService;
+        _scheduleService = scheduleService;
 
         Text = "Akıllı Asistan — Ders ve Devamsızlık";
         MinimumSize = new Size(1120, 720);
@@ -289,15 +316,18 @@ public sealed class MainForm : XtraForm
             using var bmp = SvgBitmap.Create(svg).Render(new Size(18, 18), null);
             e.Graphics.DrawImage(bmp, 7, 8, 18, 18);
 
-            using var badgeBrush = new SolidBrush(ColorTranslator.FromHtml("#EF4444"));
-            e.Graphics.FillEllipse(badgeBrush, 18, 2, 14, 14);
-            TextRenderer.DrawText(
-                e.Graphics,
-                "2",
-                new Font(ThemeTypography.Caption.FontFamily, 7f, FontStyle.Bold),
-                new Rectangle(18, 2, 14, 14),
-                Color.White,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (_pendingBellCount > 0)
+            {
+                using var badgeBrush = new SolidBrush(ColorTranslator.FromHtml("#EF4444"));
+                e.Graphics.FillEllipse(badgeBrush, 18, 2, 15, 15);
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    _pendingBellCount > 9 ? "9+" : _pendingBellCount.ToString(),
+                    new Font(ThemeTypography.Caption.FontFamily, 7f, FontStyle.Bold),
+                    new Rectangle(18, 2, 15, 15),
+                    Color.White,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
         };
         _bellPanel.Click += (_, _) => NavigateTo("attendance");
 
@@ -361,7 +391,11 @@ public sealed class MainForm : XtraForm
         // Sistem tepsisi
         var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Uygulamayı Aç", null, (_, _) => RestoreFromTray());
-        trayMenu.Items.Add("Çıkış", null, (_, _) => Close());
+        trayMenu.Items.Add("Çıkış", null, (_, _) =>
+        {
+            _forceExit = true;
+            Close();
+        });
 
         _trayIcon = new NotifyIcon
         {
@@ -373,12 +407,12 @@ public sealed class MainForm : XtraForm
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
 
         _dashboardView.NavigationRequested += (_, key) => NavigateTo(key);
-        _coursesView.CoursesChanged += async (_, _) =>
-        {
-            await _dashboardView.RefreshDataAsync();
-            await _scheduleView.RefreshDataAsync();
-        };
-        _scheduleView.ScheduleChanged += async (_, _) => await _dashboardView.RefreshDataAsync();
+        _coursesView.CoursesChanged += async (_, _) => await RefreshAllModulesAsync();
+        _scheduleView.ScheduleChanged += async (_, _) => await RefreshAllModulesAsync();
+        _attendanceView.AttendanceChanged += async (_, _) => await RefreshAllModulesAsync();
+        _attendanceView.TestNotificationRequested += (_, _) => ShowDemoNotification();
+
+        _desktopChannel.NotificationReceived += OnDesktopNotificationReceived;
 
         BuildNavigation();
         ApplyTheme();
@@ -386,12 +420,11 @@ public sealed class MainForm : XtraForm
 
         Shown += async (_, _) =>
         {
-            await _dashboardView.RefreshDataAsync();
-            await _coursesView.RefreshDataAsync();
-            await _scheduleView.RefreshDataAsync();
+            await RefreshAllModulesAsync();
+            await CheckNotificationsSafeAsync(DateTime.Now);
         };
 
-        // Tek saat kaynağı: 30 sn'de bir selamlama, tarih ve Dashboard durumları aynı 'now' ile tazelenir
+        // Tek saat kaynağı: 30 sn'de bir selamlama, tarih, Dashboard ve bildirimler aynı 'now' ile tazelenir
         _clockTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
         _clockTimer.Tick += async (_, _) => await SyncClockAsync();
         _clockTimer.Start();
@@ -399,8 +432,30 @@ public sealed class MainForm : XtraForm
         ThemePalette.ThemeChanged += OnThemeChanged;
     }
 
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing && !LogoutRequested && !_forceExit)
+        {
+            e.Cancel = true;
+            Hide();
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                _trayIcon.ShowBalloonTip(
+                    4000,
+                    "Akıllı Asistan Arka Planda",
+                    "Ders hatırlatmaları ve yoklama bildirimleri için uygulama sistem tepsisinde çalışmaya devam ediyor.",
+                    ToolTipIcon.Info);
+            }
+            return;
+        }
+
+        base.OnFormClosing(e);
+    }
+
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        _desktopChannel.NotificationReceived -= OnDesktopNotificationReceived;
         ThemePalette.ThemeChanged -= OnThemeChanged;
         _clockTimer.Stop();
         _clockTimer.Dispose();
@@ -408,6 +463,26 @@ public sealed class MainForm : XtraForm
         _trayIcon.Dispose();
         _appIcon.Dispose();
         base.OnFormClosed(e);
+    }
+
+    private async Task RefreshAllModulesAsync()
+    {
+        var now = DateTime.Now;
+        await _dashboardView.RefreshDataAsync(now);
+        await _coursesView.RefreshDataAsync();
+        await _scheduleView.RefreshDataAsync();
+        await _attendanceView.RefreshDataAsync();
+        await UpdateBellBadgeAsync(now);
+    }
+
+    private async Task UpdateBellBadgeAsync(DateTime now)
+    {
+        if (_session.IsAuthenticated && _attendanceService is not null)
+        {
+            var pending = await _attendanceService.GetPendingAttendancesAsync(_session.CurrentUserId!.Value, now, 7);
+            _pendingBellCount = pending.Count;
+            _bellPanel.Invalidate();
+        }
     }
 
     private async Task SyncClockAsync()
@@ -419,6 +494,91 @@ public sealed class MainForm : XtraForm
         }
         _dateChip.Invalidate();
         await _dashboardView.RefreshDataAsync(now);
+        await UpdateBellBadgeAsync(now);
+        await CheckNotificationsSafeAsync(now);
+    }
+
+    private async Task CheckNotificationsSafeAsync(DateTime now)
+    {
+        if (!_session.IsAuthenticated || _notificationCoordinator is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _notificationCoordinator.CheckAndDispatchAsync(_session.CurrentUserId!.Value, now);
+        }
+        catch
+        {
+            // Ağ kesintisinde arka plan zamanlayıcısı sessizce sonraki döngüyü bekler
+        }
+    }
+
+    private void OnDesktopNotificationReceived(object? sender, NotificationMessage message)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        BeginInvoke(new Action(async () => await HandleDesktopNotificationAsync(message)));
+    }
+
+    private async Task HandleDesktopNotificationAsync(NotificationMessage message)
+    {
+        if (!message.RequiresAttendancePrompt)
+        {
+            _trayIcon.ShowBalloonTip(7000, message.Title, message.Body, ToolTipIcon.Info);
+            var toast = new ToastNotificationForm(message.Title, message.Body);
+            toast.Show();
+            return;
+        }
+
+        using var prompt = new AttendancePromptDialog(message.Title, message.Body);
+        if (prompt.ShowDialog() != DialogResult.OK || !prompt.SelectedStatus.HasValue)
+        {
+            return;
+        }
+
+        if (_session.IsAuthenticated && _attendanceService is not null && _scheduleService is not null && message.ScheduleSlotId.HasValue)
+        {
+            var slots = await _scheduleService.GetWeeklyScheduleAsync(_session.CurrentUserId!.Value);
+            var slot = slots.FirstOrDefault(s => s.Id == message.ScheduleSlotId.Value);
+            if (slot is not null)
+            {
+                await _attendanceService.RecordOrUpdateAsync(_session.CurrentUserId!.Value, new RecordAttendanceRequest(
+                    slot.CourseId,
+                    slot.Id,
+                    message.TargetDate,
+                    prompt.SelectedStatus.Value,
+                    "Bildirim üzerinden işaretlendi"));
+
+                await RefreshAllModulesAsync();
+            }
+        }
+    }
+
+    private void ShowDemoNotification()
+    {
+        var toast = new ToastNotificationForm(
+            "Yaklaşan Ders: Nesne Tabanlı Programlama",
+            "1 saat sonra Nesne Tabanlı Programlama dersin var (A Blok 306, 10:00).");
+        toast.Show();
+
+        using var prompt = new AttendancePromptDialog(
+            "Yoklama Hatırlatması",
+            "Nesne Tabanlı Programlama dersine gittin mi?");
+        if (prompt.ShowDialog(this) == DialogResult.OK && prompt.SelectedStatus.HasValue)
+        {
+            string chosen = prompt.SelectedStatus.Value switch
+            {
+                AttendanceStatus.Attended => "Katıldım",
+                AttendanceStatus.Absent => "Katılmadım (1 devamsızlık)",
+                _ => "İptal / Muaf"
+            };
+            XtraMessageBox.Show(this, $"Test bildirimi seçiminiz: {chosen}", "Bildirim Testi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }
 
     private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
@@ -521,7 +681,7 @@ public sealed class MainForm : XtraForm
         AddNavItem(mainGroup, "dashboard", "Genel Bakış", "Bugünkü akademik durumun aşağıda.", "dashboard", _dashboardView);
         AddNavItem(mainGroup, "courses", "Dersler", "Ders listesi ve devamsızlık sınır tanımları", "courses", _coursesView);
         AddNavItem(mainGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "schedule", _scheduleView);
-        AddNavItem(mainGroup, "attendance", "Yoklama", "Ders sonrası yoklama kayıtları ve girilmemiş oturumlar", "attendance", new PlaceholderPageView("Yoklama ve Devamsızlık", "Katıldı / Katılmadı / İptal-Muaf kayıtları ve girilmemiş yoklamalar listesi Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "attendance", "Yoklama", "Ders sonrası yoklama kayıtları ve girilmemiş oturumlar", "attendance", _attendanceView);
         AddNavItem(mainGroup, "exams", "Sınavlar", "Yaklaşan sınav tarihleri ve sınav yerleri", "exams", new PlaceholderPageView("Sınav Takvimi", "Derse bağlı veya genel sınav takibi Aşama 5'te eklenecektir."));
         AddNavItem(mainGroup, "assignments", "Ödevler", "Teslim tarihi yaklaşan ödev ve görevler", "assignments", new PlaceholderPageView("Ödev ve Görevler", "Tamamlanma takipli ödev/görev yönetimi Aşama 5'te eklenecektir."));
         AddNavItem(mainGroup, "ai-import", "AI Program Aktar", "Ekran görüntüsü veya metinden ders programı aktarma", "ai-import", new PlaceholderPageView("Yapay Zekâ Program Aktarma", "Gemini API destekli otomatik ders programı ayrıştırma modülü Aşama 6'da eklenecektir."));

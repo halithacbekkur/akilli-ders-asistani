@@ -45,10 +45,13 @@ public static class ServiceRegistration
         }
 
         services.AddSingleton<IUserSession, UserSession>();
+        services.AddSingleton<DesktopNotificationChannel>();
+        services.AddSingleton<INotificationChannel>(sp => sp.GetRequiredService<DesktopNotificationChannel>());
         services.AddTransient<AuthForm>();
         services.AddTransient<DashboardView>();
         services.AddTransient<CoursesView>();
         services.AddTransient<ScheduleView>();
+        services.AddTransient<AttendanceView>();
         services.AddTransient<MainForm>();
 
         return services.BuildServiceProvider();
