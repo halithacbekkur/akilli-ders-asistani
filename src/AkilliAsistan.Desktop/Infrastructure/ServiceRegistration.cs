@@ -1,0 +1,53 @@
+using AkilliAsistan.Core.Interfaces;
+using AkilliAsistan.Data.Context;
+using AkilliAsistan.Desktop.Forms;
+using AkilliAsistan.Desktop.Views;
+using AkilliAsistan.Services.Implementations;
+using AkilliAsistan.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AkilliAsistan.Desktop.Infrastructure;
+
+/// <summary>
+/// Masaüstü uygulaması için Dependency Injection ve Neon PostgreSQL yapılandırması.
+/// </summary>
+public static class ServiceRegistration
+{
+    public static ServiceProvider BuildServiceProvider()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddUserSecrets<MainForm>(optional: true)
+            .AddEnvironmentVariables()
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+
+        var rawConnection = configuration.GetConnectionString("DefaultConnection")
+            ?? configuration["DATABASE_URL"];
+
+        if (!string.IsNullOrWhiteSpace(rawConnection))
+        {
+            var normalized = ConnectionStringHelper.Normalize(rawConnection);
+            services.AddDbContext<AppDbContext>(options => options.UseNpgsql(normalized));
+
+            services.AddScoped<IAbsenceCalculator, AbsenceCalculator>();
+            services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<ICourseService, CourseService>();
+            services.AddScoped<IScheduleService, ScheduleService>();
+            services.AddScoped<IAttendanceService, AttendanceService>();
+            services.AddScoped<IExamService, ExamService>();
+            services.AddScoped<IAssignmentService, AssignmentService>();
+            services.AddScoped<IDashboardService, DashboardService>();
+            services.AddScoped<INotificationCoordinator, NotificationCoordinator>();
+        }
+
+        services.AddSingleton<IUserSession, UserSession>();
+        services.AddTransient<DashboardView>();
+        services.AddTransient<MainForm>();
+
+        return services.BuildServiceProvider();
+    }
+}

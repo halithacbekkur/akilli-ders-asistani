@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/AkilliAsistan.Core/AkilliAsistan.Core.csproj" />
     <Project Path="src/AkilliAsistan.Data/AkilliAsistan.Data.csproj" />
+    <Project Path="src/AkilliAsistan.Desktop/AkilliAsistan.Desktop.csproj" />
     <Project Path="src/AkilliAsistan.Services/AkilliAsistan.Services.csproj" />
   </Folder>
   <Folder Name="/tests/">
