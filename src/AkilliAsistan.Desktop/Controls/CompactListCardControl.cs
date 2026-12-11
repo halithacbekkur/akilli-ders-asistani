@@ -154,13 +154,20 @@ public sealed class CompactListCardControl : Control
             }
             else
             {
-                using var sqPath = ModernCardPanel.CreateRoundedPath(new RectangleF(pad, midY - 9, 18, 18), 4f);
-                using var sqPen = new Pen(p.Border, 1.4f);
-                g.DrawPath(sqPen, sqPath);
+                Color barColor = item.Tone switch
+                {
+                    CompactBadgeTone.Critical => p.CriticalFore,
+                    CompactBadgeTone.Warning => p.WarningFore,
+                    CompactBadgeTone.Info => p.InfoFore,
+                    _ => p.Primary
+                };
+                using var barPath = ModernCardPanel.CreateRoundedPath(new RectangleF(pad + 2, midY - 14, 3.5f, 28), 1.5f);
+                using var barBrush = new SolidBrush(barColor);
+                g.FillPath(barBrush, barPath);
             }
 
             int badgeReserve = string.IsNullOrEmpty(item.BadgeText) ? 0 : 96;
-            int textX = pad + (item.UseDotIndicator ? 18 : 28);
+            int textX = pad + 16;
             int textW = Math.Max(60, Width - textX - badgeReserve - pad);
 
             TextRenderer.DrawText(
