@@ -42,6 +42,7 @@ public sealed class MainForm : XtraForm
     private readonly NavigationFrame _navigationFrame;
     private readonly NotifyIcon _trayIcon;
     private readonly Icon _appIcon;
+    private readonly System.Windows.Forms.Timer _clockTimer;
 
     private string _activeKey = "dashboard";
     private readonly Dictionary<string, (NavigationPage Page, AccordionControlElement NavItem, string IconKey, string Title, string Subtitle)> _pages = new();
@@ -287,7 +288,8 @@ public sealed class MainForm : XtraForm
         {
             Width = 112,
             Height = 34,
-            Margin = new Padding(0, 0, 10, 0)
+            Margin = new Padding(0, 0, 10, 0),
+            AllowFocus = false
         };
         _themeToggleButton.ImageOptions.SvgImageSize = new Size(15, 15);
         _themeToggleButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
@@ -359,16 +361,34 @@ public sealed class MainForm : XtraForm
         ApplyTheme();
         NavigateTo("dashboard");
 
+        // Tek saat kaynağı: 30 sn'de bir selamlama, tarih ve Dashboard durumları aynı 'now' ile tazelenir
+        _clockTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
+        _clockTimer.Tick += async (_, _) => await SyncClockAsync();
+        _clockTimer.Start();
+
         ThemePalette.ThemeChanged += OnThemeChanged;
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         ThemePalette.ThemeChanged -= OnThemeChanged;
+        _clockTimer.Stop();
+        _clockTimer.Dispose();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _appIcon.Dispose();
         base.OnFormClosed(e);
+    }
+
+    private async Task SyncClockAsync()
+    {
+        var now = DateTime.Now;
+        if (_activeKey == "dashboard")
+        {
+            _pageTitleLabel.Text = GetGreeting(now);
+        }
+        _dateChip.Invalidate();
+        await _dashboardView.RefreshDataAsync(now);
     }
 
     private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
@@ -424,9 +444,9 @@ public sealed class MainForm : XtraForm
         _sidebar.Invalidate();
     }
 
-    private string GetGreeting()
+    private string GetGreeting(DateTime now)
     {
-        int hour = DateTime.Now.Hour;
+        int hour = now.Hour;
         string salutation = hour < 12 ? "Günaydın" : (hour < 18 ? "İyi günler" : "İyi akşamlar");
         string name = _session.IsAuthenticated && !string.IsNullOrWhiteSpace(_session.CurrentUserFullName)
             ? _session.CurrentUserFullName.Split(' ')[0]
@@ -530,7 +550,8 @@ public sealed class MainForm : XtraForm
         _activeKey = key;
         _navigationFrame.SelectedPage = entry.Page;
         _sidebar.SelectedElement = entry.NavItem;
-        _pageTitleLabel.Text = key == "dashboard" ? GetGreeting() : entry.Title;
+        var now = DateTime.Now;
+        _pageTitleLabel.Text = key == "dashboard" ? GetGreeting(now) : entry.Title;
         _pageSubtitleLabel.Text = entry.Subtitle;
         RefreshSidebarIcons();
     }

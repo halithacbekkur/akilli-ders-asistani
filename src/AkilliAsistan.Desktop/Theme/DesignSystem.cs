@@ -150,6 +150,8 @@ public static class DesignSystem
     public static void StyleSidebar(AccordionControl accordion)
     {
         var p = ThemePalette.Current;
+        accordion.LookAndFeel.UseDefaultLookAndFeel = false;
+        accordion.LookAndFeel.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Darkness);
         accordion.Width = ThemeSpacing.SidebarWidth;
         accordion.ViewType = AccordionControlViewType.Standard;
         accordion.AllowItemSelection = true;

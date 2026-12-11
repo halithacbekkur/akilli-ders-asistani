@@ -95,12 +95,15 @@ public sealed class WeeklySummaryStripControl : Control
         int stripY = pad + 40;
         int stripH = Height - stripY - pad;
         int colW = (Width - pad * 2) / _days.Count;
+        int maxLessons = Math.Max(1, _days.Max(d => d.LessonCount));
 
         for (int i = 0; i < _days.Count; i++)
         {
             var day = _days[i];
             int x = pad + i * colW;
-            var colRect = new Rectangle(x + 3, stripY, colW - 6, stripH);
+            int boxH = Math.Min(stripH, 108);
+            int boxY = stripY + Math.Max(0, (stripH - boxH) / 2);
+            var colRect = new Rectangle(x + 3, boxY, colW - 6, boxH);
 
             if (day.IsToday)
             {
@@ -110,13 +113,11 @@ public sealed class WeeklySummaryStripControl : Control
                 g.FillPath(hlBrush, hlPath);
             }
 
-            int contentTop = colRect.Y + Math.Max(8, (colRect.Height - 92) / 2);
-
             TextRenderer.DrawText(
                 g,
                 day.ShortDay,
                 ThemeTypography.BodyStrong,
-                new Rectangle(colRect.X, contentTop, colRect.Width, 22),
+                new Rectangle(colRect.X, colRect.Y + 8, colRect.Width, 20),
                 day.IsToday ? p.Primary : p.TextPrimary,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
@@ -124,19 +125,26 @@ public sealed class WeeklySummaryStripControl : Control
                 g,
                 day.DateLabel,
                 ThemeTypography.Caption,
-                new Rectangle(colRect.X, contentTop + 22, colRect.Width, 18),
+                new Rectangle(colRect.X, colRect.Y + 28, colRect.Width, 16),
                 day.IsToday ? p.Primary : p.TextSecondary,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-            // Yatay yoğunluk çubuğu
-            int barW = Math.Min(42, colRect.Width - 16);
-            int barX = colRect.X + (colRect.Width - barW) / 2;
-            int barY = contentTop + 50;
-            using (var barPath = ModernCardPanel.CreateRoundedPath(new RectangleF(barX, barY, barW, 8), 4f))
-            using (var barBrush = new SolidBrush(day.LessonCount > 0
-                ? (day.IsToday ? p.Primary : Color.FromArgb(180, p.Primary))
-                : p.SurfaceHover))
+            // Ders sayısıyla orantılı yatay yoğunluk çubuğu
+            int maxBarW = Math.Min(54, colRect.Width - 14);
+            int trackX = colRect.X + (colRect.Width - maxBarW) / 2;
+            int barY = colRect.Y + 56;
+
+            using (var trackPath = ModernCardPanel.CreateRoundedPath(new RectangleF(trackX, barY, maxBarW, 8), 4f))
+            using (var trackBrush = new SolidBrush(p.RingTrack))
             {
+                g.FillPath(trackBrush, trackPath);
+            }
+
+            if (day.LessonCount > 0)
+            {
+                int filledW = Math.Max(10, (int)Math.Round(maxBarW * (day.LessonCount / (double)maxLessons)));
+                using var barPath = ModernCardPanel.CreateRoundedPath(new RectangleF(trackX, barY, filledW, 8), 4f);
+                using var barBrush = new SolidBrush(day.IsToday ? p.Primary : Color.FromArgb(185, p.Primary));
                 g.FillPath(barBrush, barPath);
             }
 
@@ -145,7 +153,7 @@ public sealed class WeeklySummaryStripControl : Control
                 g,
                 countText,
                 ThemeTypography.Caption,
-                new Rectangle(colRect.X, contentTop + 66, colRect.Width, 20),
+                new Rectangle(colRect.X, colRect.Y + 72, colRect.Width, 20),
                 day.LessonCount > 0 ? p.TextPrimary : p.TextMuted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }

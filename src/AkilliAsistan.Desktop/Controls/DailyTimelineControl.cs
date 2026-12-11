@@ -128,11 +128,43 @@ public sealed class DailyTimelineControl : Control
             p.Primary,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
 
-        int calloutHeight = 56;
-        int calloutY = Height - pad - calloutHeight;
-        int startY = pad + 42;
-        int availHeight = Math.Max(60, calloutY - startY - 12);
-        int rowHeight = _items.Count > 0 ? Math.Clamp(availHeight / Math.Max(_items.Count, 1), 48, 62) : 52;
+        // Üstte "Sonraki ders" bilgi şeridi (gereksiz orta boşluğu ortadan kaldırır)
+        int calloutHeight = 54;
+        int calloutY = pad + 38;
+        var calloutRect = new RectangleF(pad, calloutY, Width - pad * 2, calloutHeight);
+        using (var cPath = ModernCardPanel.CreateRoundedPath(calloutRect, 8f))
+        using (var cFill = new SolidBrush(p.CalloutBack))
+        using (var cBorder = new Pen(p.CalloutBorder, 1f))
+        {
+            g.FillPath(cFill, cPath);
+            g.DrawPath(cBorder, cPath);
+        }
+
+        var clockSvg = SvgIcons.Get("clock", p.Primary);
+        using (var clockBmp = SvgBitmap.Create(clockSvg).Render(new Size(20, 20), null))
+        {
+            g.DrawImage(clockBmp, pad + 14, calloutY + (calloutHeight - 20) / 2, 20, 20);
+        }
+
+        TextRenderer.DrawText(
+            g,
+            _calloutTitle,
+            ThemeTypography.BodyStrong,
+            new Rectangle(pad + 44, calloutY + 8, Width - pad * 2 - 56, 20),
+            p.CalloutFore,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        TextRenderer.DrawText(
+            g,
+            _calloutSubtitle,
+            ThemeTypography.Caption,
+            new Rectangle(pad + 44, calloutY + 28, Width - pad * 2 - 56, 18),
+            p.TextSecondary,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        int startY = calloutY + calloutHeight + 16;
+        int availHeight = Math.Max(60, Height - startY - pad);
+        int rowHeight = _items.Count > 0 ? Math.Clamp(availHeight / Math.Max(_items.Count, 1), 50, 66) : 52;
         int timelineX = pad + 66;
 
         if (_items.Count == 0)
@@ -141,7 +173,7 @@ public sealed class DailyTimelineControl : Control
                 g,
                 "Bugün planlı ders oturumu bulunmuyor.",
                 ThemeTypography.Body,
-                new Rectangle(pad, startY + 12, Width - pad * 2, 28),
+                new Rectangle(pad, startY + 8, Width - pad * 2, 28),
                 p.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         }
@@ -169,10 +201,11 @@ public sealed class DailyTimelineControl : Control
                     p.TextSecondary,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
+                // Amber yalnızca zorunlu aksiyon (Yoklama Bekliyor) için; Yaklaşıyor = Teal
                 Color dotColor = item.Status switch
                 {
-                    DailyLessonStatus.Completed or DailyLessonStatus.InProgress => p.Primary,
-                    DailyLessonStatus.PendingAttendance or DailyLessonStatus.UpcomingSoon => p.WarningFore,
+                    DailyLessonStatus.Completed or DailyLessonStatus.InProgress or DailyLessonStatus.UpcomingSoon => p.Primary,
+                    DailyLessonStatus.PendingAttendance => p.WarningFore,
                     _ => p.TextMuted
                 };
                 using (var dotBrush = new SolidBrush(dotColor))
@@ -187,9 +220,8 @@ public sealed class DailyTimelineControl : Control
                 (Color pillBack, Color pillFore) = item.Status switch
                 {
                     DailyLessonStatus.Completed => (p.SafeBack, p.SafeFore),
-                    DailyLessonStatus.InProgress => (p.PrimarySoft, p.Primary),
+                    DailyLessonStatus.InProgress or DailyLessonStatus.UpcomingSoon => (p.PrimarySoft, p.Primary),
                     DailyLessonStatus.PendingAttendance => (p.WarningBack, p.WarningFore),
-                    DailyLessonStatus.UpcomingSoon => (p.WarningBack, p.WarningFore),
                     _ => (p.InfoBack, p.InfoFore)
                 };
 
@@ -225,37 +257,5 @@ public sealed class DailyTimelineControl : Control
                 }
             }
         }
-
-        // Alt "Sonraki ders" bilgi şeridi
-        var calloutRect = new RectangleF(pad, calloutY, Width - pad * 2, calloutHeight);
-        using (var cPath = ModernCardPanel.CreateRoundedPath(calloutRect, 8f))
-        using (var cFill = new SolidBrush(p.CalloutBack))
-        using (var cBorder = new Pen(p.CalloutBorder, 1f))
-        {
-            g.FillPath(cFill, cPath);
-            g.DrawPath(cBorder, cPath);
-        }
-
-        var clockSvg = SvgIcons.Get("clock", p.Primary);
-        using (var clockBmp = SvgBitmap.Create(clockSvg).Render(new Size(20, 20), null))
-        {
-            g.DrawImage(clockBmp, pad + 14, calloutY + (calloutHeight - 20) / 2, 20, 20);
-        }
-
-        TextRenderer.DrawText(
-            g,
-            _calloutTitle,
-            ThemeTypography.BodyStrong,
-            new Rectangle(pad + 44, calloutY + 9, Width - pad * 2 - 56, 20),
-            p.CalloutFore,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-
-        TextRenderer.DrawText(
-            g,
-            _calloutSubtitle,
-            ThemeTypography.Caption,
-            new Rectangle(pad + 44, calloutY + 29, Width - pad * 2 - 56, 18),
-            p.TextSecondary,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }

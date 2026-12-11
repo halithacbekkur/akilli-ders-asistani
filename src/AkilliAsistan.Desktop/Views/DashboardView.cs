@@ -36,6 +36,7 @@ public sealed class DashboardView : XtraUserControl
     private readonly WeeklySummaryStripControl _weeklyStrip;
     private readonly AbsenceRiskCardControl _absenceRiskCard;
     private readonly CompactListCardControl _examsCard;
+    private readonly ToolTip _toolTip;
 
     public event EventHandler<string>? NavigationRequested;
 
@@ -91,6 +92,11 @@ public sealed class DashboardView : XtraUserControl
         _pendingAttendanceCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
         _riskyCoursesCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "courses");
         _attendanceRateCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
+
+        _toolTip = new ToolTip();
+        _toolTip.SetToolTip(
+            _attendanceRateCard,
+            "Devam Oranı = Katıldığın oturumlar / (Katıldığın + Devamsız). İptal ve muaf oturumlar hariçtir.");
 
         _kpiRow.Controls.Add(_todayLessonsCard, 0, 0);
         _kpiRow.Controls.Add(_pendingAttendanceCard, 1, 0);
@@ -178,7 +184,7 @@ public sealed class DashboardView : XtraUserControl
         Controls.Add(_root);
 
         ApplyTheme();
-        LoadPreviewData();
+        LoadPreviewData(DateTime.Now);
         ThemePalette.ThemeChanged += OnThemeChanged;
     }
 
@@ -187,6 +193,7 @@ public sealed class DashboardView : XtraUserControl
         if (disposing)
         {
             ThemePalette.ThemeChanged -= OnThemeChanged;
+            _toolTip.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -204,16 +211,18 @@ public sealed class DashboardView : XtraUserControl
         _rightColumn.BackColor = bg;
     }
 
-    public async Task RefreshDataAsync()
+    public Task RefreshDataAsync(DateTime? referenceNow = null)
+        => RefreshDataInternalAsync(referenceNow ?? DateTime.Now);
+
+    private async Task RefreshDataInternalAsync(DateTime now)
     {
         if (!_session.IsAuthenticated || _dashboardService is null || _courseService is null || _scheduleService is null || _attendanceService is null)
         {
-            LoadPreviewData();
+            LoadPreviewData(now);
             return;
         }
 
         int userId = _session.CurrentUserId!.Value;
-        var now = DateTime.Now;
         var today = DateOnly.FromDateTime(now);
         var nowTime = TimeOnly.FromDateTime(now);
 
@@ -274,28 +283,47 @@ public sealed class DashboardView : XtraUserControl
         _absenceRiskCard.SetData(riskItems);
 
         var tr = new CultureInfo("tr-TR");
-        var examItems = summary.UpcomingExams.Take(3).Select(e =>
+        var upcomingItems = new List<CompactListItem>();
+        foreach (var e in summary.UpcomingExams.Take(2))
         {
             int daysLeft = Math.Max(0, (e.ExamDate.Date - now.Date).Days);
-            return new CompactListItem(
+            upcomingItems.Add(new CompactListItem(
                 e.Title,
-                e.ExamDate.ToString("dd MMMM yyyy • HH:mm", tr),
+                $"Sınav • {e.ExamDate.ToString("dd MMMM • HH:mm", tr)}",
                 $"{daysLeft} gün kaldı",
-                daysLeft <= 7 ? CompactBadgeTone.Critical : CompactBadgeTone.Info);
-        }).ToList();
-        _examsCard.SetData("exams", "Yaklaşan Sınavlar", examItems);
+                daysLeft <= 7 ? CompactBadgeTone.Critical : CompactBadgeTone.Info));
+        }
+        foreach (var a in summary.PendingAssignments.Take(2))
+        {
+            int daysLeft = Math.Max(0, (a.DueDate.Date - now.Date).Days);
+            upcomingItems.Add(new CompactListItem(
+                a.Title,
+                $"Ödev • {a.DueDate.ToString("dd MMMM • HH:mm", tr)}",
+                $"{daysLeft} gün kaldı",
+                daysLeft <= 3 ? CompactBadgeTone.Warning : CompactBadgeTone.Safe));
+        }
+        _examsCard.SetData("exams", "Yaklaşan Sınav ve Ödevler", upcomingItems.Take(3).ToList());
     }
 
-    private void LoadPreviewData()
+    private void LoadPreviewData(DateTime now)
     {
-        var now = DateTime.Now;
+        var nowTime = TimeOnly.FromDateTime(now);
 
-        var previewLessons = new List<TimelineLessonItem>
+        var rawPreviewSlots = new (int Id, TimeOnly Start, TimeOnly End, string Course, string Room, bool HasAttendance)[]
         {
-            new(1, "09:00", "Veritabanı Yönetim Sistemleri", "Derslik 204", DailyLessonStatus.PendingAttendance),
-            new(2, "11:00", "Nesne Tabanlı Programlama", "Laboratuvar 2", DailyLessonStatus.UpcomingSoon),
-            new(3, "14:00", "Lineer Cebir", "Derslik 105", DailyLessonStatus.Planned)
+            (1, new TimeOnly(9, 0), new TimeOnly(11, 0), "Veritabanı Yönetim Sistemleri", "Derslik 204", true),
+            (2, new TimeOnly(11, 0), new TimeOnly(13, 0), "Nesne Tabanlı Programlama", "Laboratuvar 2", false),
+            (3, new TimeOnly(14, 0), new TimeOnly(16, 0), "Lineer Cebir", "Derslik 105", true)
         };
+
+        // Tüm durumlar ve geri sayım aynı 'now' kaynağından hesaplanır (selamlama ile sıfır çelişki)
+        var previewLessons = rawPreviewSlots.Select(s => new TimelineLessonItem(
+            s.Id,
+            $"{s.Start:HH\\:mm}",
+            s.Course,
+            s.Room,
+            LessonStatusHelper.Evaluate(s.Start, s.End, nowTime, reminderMinutes: 60, hasAttendanceRecord: s.HasAttendance)
+        )).ToList();
 
         var previewRisks = new List<AbsenceRiskItem>
         {
@@ -308,16 +336,20 @@ public sealed class DashboardView : XtraUserControl
         int pendingCount = previewLessons.Count(l => l.Status == DailyLessonStatus.PendingAttendance);
         int riskyCount = previewRisks.Count(r => r.RiskLevel >= AbsenceRiskLevel.Warning);
 
-        // KPI'lar listedeki gerçek kayıtlardan hesaplanır (sıfır veri tutarsızlığı)
         _todayLessonsCard.SetIconKpi("schedule", previewLessons.Count.ToString(), "Bugünkü Ders");
         _pendingAttendanceCard.SetIconKpi("attendance", pendingCount.ToString(), "Yoklama Bekliyor");
         _riskyCoursesCard.SetIconKpi("courses", riskyCount.ToString(), "Riskli Ders");
         _attendanceRateCard.SetRingKpi(86, "Devam Oranı");
 
-        _timelineControl.SetData(
-            previewLessons,
-            "Sonraki dersine 45 dakika kaldı.",
-            "Nesne Tabanlı Programlama • Laboratuvar 2 (11:00)");
+        var nextSlot = rawPreviewSlots.FirstOrDefault(s => s.Start > nowTime);
+        string calloutTitle = nextSlot.Id != 0
+            ? $"Sonraki dersine {Math.Max(1, (int)Math.Ceiling((nextSlot.Start - nowTime).TotalMinutes))} dakika kaldı."
+            : (pendingCount > 0 ? $"Bugün {pendingCount} dersin yoklaması bekleniyor." : "Bugün için kalan ders bulunmuyor.");
+        string calloutSub = nextSlot.Id != 0
+            ? $"{nextSlot.Course} • {nextSlot.Room} ({nextSlot.Start:HH\\:mm})"
+            : "Tüm ders saatleri tamamlandı • Yarınki programı Haftalık Program sekmesinden görebilirsin.";
+
+        _timelineControl.SetData(previewLessons, calloutTitle, calloutSub);
 
         var sampleCounts = new Dictionary<IsoDayOfWeek, int>
         {
@@ -333,10 +365,11 @@ public sealed class DashboardView : XtraUserControl
 
         _absenceRiskCard.SetData(previewRisks);
 
-        _examsCard.SetData("exams", "Yaklaşan Sınavlar", new List<CompactListItem>
+        _examsCard.SetData("exams", "Yaklaşan Sınav ve Ödevler", new List<CompactListItem>
         {
-            new("Matematik", "18 Aralık 2026 • 10:00", "7 gün kaldı", CompactBadgeTone.Critical),
-            new("Algoritmalar", "25 Aralık 2026 • 14:00", "14 gün kaldı", CompactBadgeTone.Info)
+            new("Matematik Finali", "Sınav • 18 Aralık • 10:00", "7 gün kaldı", CompactBadgeTone.Critical),
+            new("NTP Dönem Projesi Teslimi", "Ödev • 20 Aralık • 23:59", "9 gün kaldı", CompactBadgeTone.Warning),
+            new("Algoritmalar Finali", "Sınav • 25 Aralık • 14:00", "14 gün kaldı", CompactBadgeTone.Info)
         });
     }
 
