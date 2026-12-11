@@ -49,6 +49,10 @@ public static class ConnectionStringHelper
                 {
                     builder.SslMode = sslMode;
                 }
+                else if (key == "channel_binding" && Enum.TryParse<ChannelBinding>(value, ignoreCase: true, out var channelBinding))
+                {
+                    builder.ChannelBinding = channelBinding;
+                }
             }
         }
 
