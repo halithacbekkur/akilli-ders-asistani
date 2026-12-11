@@ -194,17 +194,16 @@ public sealed class AuthForm : XtraForm
         var optionsRow = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 32,
+            Height = 44,
             BackColor = ThemePalette.Surface,
-            Padding = new Padding(0, 4, 0, 4)
+            Padding = new Padding(0, 4, 0, 12)
         };
 
         _rememberMeCheck = new CheckEdit
         {
             Text = "Bu bilgisayarda oturumumu hatırla",
-            Checked = true,
-            Dock = DockStyle.Left,
-            Width = 260
+            Checked = false,
+            Dock = DockStyle.Fill
         };
         _rememberMeCheck.Properties.Appearance.Font = ThemeTypography.Body;
         _rememberMeCheck.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
@@ -504,7 +503,7 @@ public sealed class AuthForm : XtraForm
 
         TextRenderer.DrawText(
             g,
-            "TLS Şifreli Bağlantı • Güvenli Oturum",
+            "TLS ile şifreli bağlantı",
             ThemeTypography.Caption,
             new Rectangle(x + 12, panel.Height - 66, panel.Width - 80, 38),
             p.SidebarMuted,
