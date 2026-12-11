@@ -1,7 +1,9 @@
 using AkilliAsistan.Core.Exceptions;
+using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Desktop.Forms;
 using AkilliAsistan.Desktop.Infrastructure;
 using AkilliAsistan.Desktop.Theme;
+using AkilliAsistan.Services.Interfaces;
 using DevExpress.XtraEditors;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,13 +29,25 @@ internal static class Program
 
         using var serviceProvider = ServiceRegistration.BuildServiceProvider();
 
+        bool tryAutoLogin = true;
         while (true)
         {
-            using var authScope = serviceProvider.CreateScope();
-            var authForm = authScope.ServiceProvider.GetRequiredService<AuthForm>();
-            if (authForm.ShowDialog() != DialogResult.OK)
+            bool authenticated = false;
+
+            if (tryAutoLogin)
             {
-                break;
+                tryAutoLogin = false;
+                authenticated = TryRestoreRememberedSession(serviceProvider);
+            }
+
+            if (!authenticated)
+            {
+                using var authScope = serviceProvider.CreateScope();
+                var authForm = authScope.ServiceProvider.GetRequiredService<AuthForm>();
+                if (authForm.ShowDialog() != DialogResult.OK)
+                {
+                    break;
+                }
             }
 
             using var mainScope = serviceProvider.CreateScope();
@@ -44,6 +58,35 @@ internal static class Program
             {
                 break;
             }
+        }
+    }
+
+    private static bool TryRestoreRememberedSession(IServiceProvider serviceProvider)
+    {
+        var saved = RememberMeStore.TryLoad();
+        if (saved is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var scope = serviceProvider.CreateScope();
+            var authService = scope.ServiceProvider.GetService<IAuthService>();
+            var session = scope.ServiceProvider.GetRequiredService<IUserSession>();
+            if (authService is null)
+            {
+                return false;
+            }
+
+            var profile = authService.GetProfileAsync(saved.UserId).GetAwaiter().GetResult();
+            session.SetUser(profile.Id, profile.Email, profile.FullName);
+            return true;
+        }
+        catch
+        {
+            RememberMeStore.Clear();
+            return false;
         }
     }
 

@@ -13,14 +13,14 @@ public class AuthServiceTests
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
 
-        var profile = await auth.RegisterAsync(new RegisterRequest("Ali Veli", "Ali@Firat.Edu.Tr", "gizli123", 45));
+        var profile = await auth.RegisterAsync(new RegisterRequest("Ali Veli", "Ali@Firat.Edu.Tr", "gizli1234", 45));
 
         Assert.Equal("ali@firat.edu.tr", profile.Email);
         Assert.Equal(45, profile.DefaultReminderMinutes);
 
         var userInDb = await db.Users.SingleAsync();
-        Assert.NotEqual("gizli123", userInDb.PasswordHash);
-        Assert.True(BCrypt.Net.BCrypt.Verify("gizli123", userInDb.PasswordHash));
+        Assert.NotEqual("gizli1234", userInDb.PasswordHash);
+        Assert.True(BCrypt.Net.BCrypt.Verify("gizli1234", userInDb.PasswordHash));
     }
 
     [Fact]
@@ -29,10 +29,10 @@ public class AuthServiceTests
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
 
-        await auth.RegisterAsync(new RegisterRequest("Ali", "test@firat.edu.tr", "123456"));
+        await auth.RegisterAsync(new RegisterRequest("Ali", "test@firat.edu.tr", "12345678"));
 
         await Assert.ThrowsAsync<ValidationException>(() =>
-            auth.RegisterAsync(new RegisterRequest("Veli", "TEST@firat.edu.tr", "654321")));
+            auth.RegisterAsync(new RegisterRequest("Veli", "TEST@firat.edu.tr", "87654321")));
     }
 
     [Fact]
@@ -40,9 +40,9 @@ public class AuthServiceTests
     {
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
-        await auth.RegisterAsync(new RegisterRequest("Ayşe", "ayse@firat.edu.tr", "sifre99"));
+        await auth.RegisterAsync(new RegisterRequest("Ayşe", "ayse@firat.edu.tr", "sifre9999"));
 
-        var loggedIn = await auth.LoginAsync(new LoginRequest("ayse@firat.edu.tr", "sifre99"));
+        var loggedIn = await auth.LoginAsync(new LoginRequest("ayse@firat.edu.tr", "sifre9999"));
         Assert.Equal("Ayşe", loggedIn.FullName);
 
         await Assert.ThrowsAsync<UnauthorizedDomainException>(() =>

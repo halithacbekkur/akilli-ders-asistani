@@ -33,9 +33,9 @@ public sealed class AuthService : IAuthService
             errors.Add("Geçerli bir e-posta adresi giriniz.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
         {
-            errors.Add("Parola en az 6 karakter olmalıdır.");
+            errors.Add("Şifre en az 8 karakter olmalıdır.");
         }
 
         if (request.DefaultReminderMinutes < 0)
@@ -58,7 +58,7 @@ public sealed class AuthService : IAuthService
         {
             FullName = fullName,
             Email = email,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: 12),
             DefaultReminderMinutes = request.DefaultReminderMinutes
         };
 
@@ -73,7 +73,7 @@ public sealed class AuthService : IAuthService
         var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(request.Password))
         {
-            throw new ValidationException("E-posta ve parola alanları zorunludur.");
+            throw new ValidationException("E-posta ve şifre alanları zorunludur.");
         }
 
         var user = await _db.Users.AsNoTracking()
@@ -81,7 +81,7 @@ public sealed class AuthService : IAuthService
 
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
-            throw new UnauthorizedDomainException("E-posta adresi veya parola hatalı.");
+            throw new UnauthorizedDomainException("E-posta adresi veya şifre hatalı.");
         }
 
         return MapProfile(user);

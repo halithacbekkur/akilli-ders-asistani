@@ -13,7 +13,7 @@ public class ScheduleAndAttendanceTests
     {
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
-        var user = await auth.RegisterAsync(new RegisterRequest("Öğrenci", "o@firat.edu.tr", "123456", 60));
+        var user = await auth.RegisterAsync(new RegisterRequest("Öğrenci", "o@firat.edu.tr", "12345678", 60));
 
         var courseService = new CourseService(db, new AbsenceCalculator());
         var course = await courseService.CreateAsync(user.Id, new CreateCourseRequest("NTP", "YMH219", "Dr. A"));
@@ -34,7 +34,7 @@ public class ScheduleAndAttendanceTests
     {
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
-        var user = await auth.RegisterAsync(new RegisterRequest("Öğrenci", "o2@firat.edu.tr", "123456"));
+        var user = await auth.RegisterAsync(new RegisterRequest("Öğrenci", "o2@firat.edu.tr", "12345678"));
 
         var courseService = new CourseService(db, new AbsenceCalculator());
         var course = await courseService.CreateAsync(user.Id, new CreateCourseRequest("Veri Tabanı", "YMH201", null));
@@ -70,8 +70,8 @@ public class ScheduleAndAttendanceTests
     {
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
-        var user1 = await auth.RegisterAsync(new RegisterRequest("Birinci", "u1@firat.edu.tr", "123456"));
-        var user2 = await auth.RegisterAsync(new RegisterRequest("İkinci", "u2@firat.edu.tr", "123456"));
+        var user1 = await auth.RegisterAsync(new RegisterRequest("Birinci", "u1@firat.edu.tr", "12345678"));
+        var user2 = await auth.RegisterAsync(new RegisterRequest("İkinci", "u2@firat.edu.tr", "12345678"));
 
         var courseService = new CourseService(db, new AbsenceCalculator());
         var course1 = await courseService.CreateAsync(user1.Id, new CreateCourseRequest("Algoritmalar", null, null));

@@ -25,7 +25,7 @@ public class NotificationCoordinatorTests
     {
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
-        var user = await auth.RegisterAsync(new RegisterRequest("Öğrenci", "n@firat.edu.tr", "123456", 60));
+        var user = await auth.RegisterAsync(new RegisterRequest("Öğrenci", "n@firat.edu.tr", "12345678", 60));
 
         var courseService = new CourseService(db, new AbsenceCalculator());
         var course = await courseService.CreateAsync(user.Id, new CreateCourseRequest("NTP", "YMH219", null));

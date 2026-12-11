@@ -2,32 +2,38 @@ using System.Drawing.Drawing2D;
 using AkilliAsistan.Core.Exceptions;
 using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Desktop.Controls;
+using AkilliAsistan.Desktop.Infrastructure;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Services.DTOs;
 using AkilliAsistan.Services.Interfaces;
 using DevExpress.Utils;
 using DevExpress.Utils.Svg;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 
 namespace AkilliAsistan.Desktop.Forms;
 
 /// <summary>
-/// Neon PostgreSQL + BCrypt destekli modern Giriş ve Kayıt penceresi.
+/// Güvenli BCrypt + Windows DPAPI "Beni Hatırla" destekli modern Giriş ve Kayıt penceresi.
 /// </summary>
 public sealed class AuthForm : XtraForm
 {
     private readonly IAuthService _authService;
     private readonly IUserSession _session;
 
-    private readonly SimpleButton _loginTabButton;
-    private readonly SimpleButton _registerTabButton;
+    private readonly Panel _tabHeaderPanel;
+    private readonly LabelControl _loginTabLabel;
+    private readonly LabelControl _registerTabLabel;
     private readonly LabelControl _formTitleLabel;
     private readonly LabelControl _formSubtitleLabel;
 
     private readonly Panel _fullNameGroup;
     private readonly TextEdit _fullNameEdit;
     private readonly TextEdit _emailEdit;
-    private readonly TextEdit _passwordEdit;
+    private readonly ButtonEdit _passwordEdit;
+    private readonly EditorButton _eyeButton;
+    private readonly LabelControl _capsLockLabel;
+    private readonly CheckEdit _rememberMeCheck;
     private readonly Panel _reminderGroup;
     private readonly SpinEdit _reminderSpin;
 
@@ -36,6 +42,7 @@ public sealed class AuthForm : XtraForm
     private readonly Icon _appIcon;
 
     private bool _isRegisterMode;
+    private bool _passwordVisible;
     private bool _isBusy;
 
     public AuthForm(IAuthService authService, IUserSession session)
@@ -48,7 +55,7 @@ public sealed class AuthForm : XtraForm
         MaximizeBox = false;
         MinimizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(840, 520);
+        ClientSize = new Size(860, 540);
         _appIcon = DesignSystem.CreateAppIcon();
         Icon = _appIcon;
         DesignSystem.StyleForm(this);
@@ -57,8 +64,8 @@ public sealed class AuthForm : XtraForm
         var brandPanel = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 310,
-            BackColor = ThemePalette.Light.SidebarBackground,
+            Width = 316,
+            BackColor = ThemePalette.Current.SidebarBackground,
             Padding = new Padding(28)
         };
         brandPanel.Paint += BrandPanel_Paint;
@@ -68,45 +75,59 @@ public sealed class AuthForm : XtraForm
         {
             Dock = DockStyle.Fill,
             BackColor = ThemePalette.Surface,
-            Padding = new Padding(40, 32, 40, 28)
+            Padding = new Padding(42, 30, 42, 28)
         };
 
-        // Mod sekmeleri (Giriş Yap / Kayıt Ol)
-        var tabRow = new TableLayoutPanel
+        // Alt çizgili sade sekme çubuğu (ana aksiyon butonundan görsel olarak net ayrılır)
+        _tabHeaderPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 38,
-            ColumnCount = 2,
-            RowCount = 1,
-            BackColor = ThemePalette.Surface,
-            Margin = Padding.Empty
+            Height = 40,
+            BackColor = ThemePalette.Surface
         };
-        tabRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        tabRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        tabRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        _tabHeaderPanel.Paint += TabHeaderPanel_Paint;
 
-        _loginTabButton = new SimpleButton { Text = "Giriş Yap", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 6, 0), AllowFocus = false };
-        _registerTabButton = new SimpleButton { Text = "Kayıt Ol", Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 0), AllowFocus = false };
-        _loginTabButton.Click += (_, _) => SetMode(registerMode: false);
-        _registerTabButton.Click += (_, _) => SetMode(registerMode: true);
+        _loginTabLabel = new LabelControl
+        {
+            Text = "Oturum Aç",
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Location = new Point(0, 0),
+            Size = new Size(120, 36),
+            Cursor = Cursors.Hand
+        };
+        _loginTabLabel.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        _loginTabLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _loginTabLabel.Click += (_, _) => SetMode(registerMode: false);
 
-        tabRow.Controls.Add(_loginTabButton, 0, 0);
-        tabRow.Controls.Add(_registerTabButton, 1, 0);
+        _registerTabLabel = new LabelControl
+        {
+            Text = "Kayıt Ol",
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Location = new Point(128, 0),
+            Size = new Size(110, 36),
+            Cursor = Cursors.Hand
+        };
+        _registerTabLabel.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        _registerTabLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _registerTabLabel.Click += (_, _) => SetMode(registerMode: true);
+
+        _tabHeaderPanel.Controls.Add(_loginTabLabel);
+        _tabHeaderPanel.Controls.Add(_registerTabLabel);
 
         // Başlık
         var headingPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 66,
+            Height = 72,
             BackColor = ThemePalette.Surface,
-            Padding = new Padding(0, 14, 0, 4)
+            Padding = new Padding(0, 14, 0, 6)
         };
 
         _formTitleLabel = new LabelControl
         {
             Dock = DockStyle.Top,
             AutoSizeMode = LabelAutoSizeMode.None,
-            Height = 30
+            Height = 32
         };
         _formTitleLabel.Appearance.Font = ThemeTypography.PageTitle;
         _formTitleLabel.Appearance.ForeColor = ThemePalette.TextPrimary;
@@ -139,8 +160,57 @@ public sealed class AuthForm : XtraForm
         var (emailGroup, emailEdit) = CreateTextField("E-posta Adresi", "ornek@firat.edu.tr");
         _emailEdit = emailEdit;
 
-        var (passwordGroup, passwordEdit) = CreateTextField("Parola", "En az 6 karakter", isPassword: true);
-        _passwordEdit = passwordEdit;
+        // Şifre alanı + göz ikonu ile göster/gizle
+        _passwordEdit = new ButtonEdit { Dock = DockStyle.Top };
+        _passwordEdit.Properties.NullValuePrompt = "En az 8 karakter";
+        _passwordEdit.Properties.NullValuePromptShowForEmptyValue = true;
+        _passwordEdit.Properties.UseSystemPasswordChar = true;
+        _passwordEdit.Properties.Buttons.Clear();
+        _eyeButton = new EditorButton(ButtonPredefines.Glyph);
+        _eyeButton.ImageOptions.SvgImage = SvgIcons.Get("eye", ThemePalette.TextSecondary);
+        _eyeButton.ImageOptions.SvgImageSize = new Size(16, 16);
+        _eyeButton.ToolTip = "Şifreyi göster / gizle";
+        _passwordEdit.Properties.Buttons.Add(_eyeButton);
+        _passwordEdit.ButtonClick += (_, _) => TogglePasswordVisibility();
+        _passwordEdit.KeyDown += (_, _) => UpdateCapsLockWarning();
+        _passwordEdit.Enter += (_, _) => UpdateCapsLockWarning();
+        DesignSystem.StyleInput(_passwordEdit);
+
+        var passwordGroup = WrapField("Şifre", _passwordEdit);
+
+        _capsLockLabel = new LabelControl
+        {
+            Dock = DockStyle.Top,
+            Text = "Caps Lock açık — büyük harf yazılıyor.",
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Height = 20,
+            Visible = false
+        };
+        _capsLockLabel.Appearance.Font = ThemeTypography.Caption;
+        _capsLockLabel.Appearance.ForeColor = ThemePalette.WarningFore;
+        _capsLockLabel.Appearance.Options.UseFont = true;
+        _capsLockLabel.Appearance.Options.UseForeColor = true;
+
+        var optionsRow = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 32,
+            BackColor = ThemePalette.Surface,
+            Padding = new Padding(0, 4, 0, 4)
+        };
+
+        _rememberMeCheck = new CheckEdit
+        {
+            Text = "Bu bilgisayarda oturumumu hatırla",
+            Checked = true,
+            Dock = DockStyle.Left,
+            Width = 260
+        };
+        _rememberMeCheck.Properties.Appearance.Font = ThemeTypography.Body;
+        _rememberMeCheck.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
+        _rememberMeCheck.Properties.Appearance.Options.UseFont = true;
+        _rememberMeCheck.Properties.Appearance.Options.UseForeColor = true;
+        optionsRow.Controls.Add(_rememberMeCheck);
 
         _reminderSpin = new SpinEdit { Dock = DockStyle.Top };
         _reminderSpin.Properties.MinValue = 0;
@@ -166,7 +236,7 @@ public sealed class AuthForm : XtraForm
         _submitButton = new SimpleButton
         {
             Dock = DockStyle.Bottom,
-            Height = 38,
+            Height = 40,
             AllowFocus = false
         };
         DesignSystem.StylePrimaryButton(_submitButton);
@@ -175,6 +245,8 @@ public sealed class AuthForm : XtraForm
         // Dock.Top ters sırada eklenir
         fieldsPanel.Controls.Add(_errorLabel);
         fieldsPanel.Controls.Add(_reminderGroup);
+        fieldsPanel.Controls.Add(optionsRow);
+        fieldsPanel.Controls.Add(_capsLockLabel);
         fieldsPanel.Controls.Add(passwordGroup);
         fieldsPanel.Controls.Add(emailGroup);
         fieldsPanel.Controls.Add(_fullNameGroup);
@@ -182,7 +254,7 @@ public sealed class AuthForm : XtraForm
 
         rightPanel.Controls.Add(fieldsPanel);
         rightPanel.Controls.Add(headingPanel);
-        rightPanel.Controls.Add(tabRow);
+        rightPanel.Controls.Add(_tabHeaderPanel);
 
         Controls.Add(rightPanel);
         Controls.Add(brandPanel);
@@ -197,6 +269,18 @@ public sealed class AuthForm : XtraForm
         base.OnFormClosed(e);
     }
 
+    private void TogglePasswordVisibility()
+    {
+        _passwordVisible = !_passwordVisible;
+        _passwordEdit.Properties.UseSystemPasswordChar = !_passwordVisible;
+        _eyeButton.ImageOptions.SvgImage = SvgIcons.Get(_passwordVisible ? "eye-off" : "eye", ThemePalette.TextSecondary);
+    }
+
+    private void UpdateCapsLockWarning()
+    {
+        _capsLockLabel.Visible = Control.IsKeyLocked(Keys.CapsLock);
+    }
+
     private void SetMode(bool registerMode)
     {
         _isRegisterMode = registerMode;
@@ -205,24 +289,43 @@ public sealed class AuthForm : XtraForm
         _fullNameGroup.Visible = registerMode;
         _reminderGroup.Visible = registerMode;
 
+        _loginTabLabel.Appearance.Font = registerMode ? ThemeTypography.Body : ThemeTypography.BodyStrong;
+        _loginTabLabel.Appearance.ForeColor = registerMode ? ThemePalette.TextSecondary : ThemePalette.Primary;
+        _loginTabLabel.Appearance.Options.UseFont = true;
+        _loginTabLabel.Appearance.Options.UseForeColor = true;
+
+        _registerTabLabel.Appearance.Font = registerMode ? ThemeTypography.BodyStrong : ThemeTypography.Body;
+        _registerTabLabel.Appearance.ForeColor = registerMode ? ThemePalette.Primary : ThemePalette.TextSecondary;
+        _registerTabLabel.Appearance.Options.UseFont = true;
+        _registerTabLabel.Appearance.Options.UseForeColor = true;
+
+        _tabHeaderPanel.Invalidate();
+
         if (registerMode)
         {
-            DesignSystem.StylePrimaryButton(_registerTabButton);
-            DesignSystem.StyleSecondaryButton(_loginTabButton);
             _formTitleLabel.Text = "Yeni Hesap Oluştur";
-            _formSubtitleLabel.Text = "Üniversite derslerini ve devamsızlık haklarını takip etmeye başla.";
-            _submitButton.Text = "Hesap Oluştur";
+            _formSubtitleLabel.Text = "Derslerini, haftalık programını ve devamsızlık haklarını takip et.";
+            _submitButton.Text = "Hesabı Oluştur ve Başla";
             _fullNameEdit.Focus();
         }
         else
         {
-            DesignSystem.StylePrimaryButton(_loginTabButton);
-            DesignSystem.StyleSecondaryButton(_registerTabButton);
             _formTitleLabel.Text = "Tekrar Hoş Geldin";
-            _formSubtitleLabel.Text = "Kayıtlı e-posta adresin ve parolanla giriş yap.";
-            _submitButton.Text = "Giriş Yap";
+            _formSubtitleLabel.Text = "Kayıtlı e-posta adresin ve şifrenle devam et.";
+            _submitButton.Text = "Oturum Aç";
             _emailEdit.Focus();
         }
+    }
+
+    private void TabHeaderPanel_Paint(object? sender, PaintEventArgs e)
+    {
+        var p = ThemePalette.Current;
+        using var linePen = new Pen(p.Border, 1f);
+        e.Graphics.DrawLine(linePen, 0, _tabHeaderPanel.Height - 1, _tabHeaderPanel.Width, _tabHeaderPanel.Height - 1);
+
+        var active = _isRegisterMode ? _registerTabLabel : _loginTabLabel;
+        using var activePen = new Pen(p.Primary, 2.5f);
+        e.Graphics.DrawLine(activePen, active.Left, _tabHeaderPanel.Height - 2, active.Right, _tabHeaderPanel.Height - 2);
     }
 
     private async Task SubmitAsync()
@@ -258,16 +361,27 @@ public sealed class AuthForm : XtraForm
             }
 
             _session.SetUser(profile.Id, profile.Email, profile.FullName);
+
+            if (_rememberMeCheck.Checked)
+            {
+                RememberMeStore.Save(new SavedSessionData(profile.Id, profile.Email, profile.FullName));
+            }
+            else
+            {
+                RememberMeStore.Clear();
+            }
+
             DialogResult = DialogResult.OK;
             Close();
         }
         catch (DomainException ex)
         {
             ShowError(ex.Message);
+            _passwordEdit.Focus();
         }
         catch
         {
-            ShowError("Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.");
+            ShowError("Bağlantı kurulamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.");
         }
         finally
         {
@@ -286,15 +400,11 @@ public sealed class AuthForm : XtraForm
         _errorLabel.Visible = true;
     }
 
-    private static (Panel Container, TextEdit Edit) CreateTextField(string label, string placeholder, bool isPassword = false)
+    private static (Panel Container, TextEdit Edit) CreateTextField(string label, string placeholder)
     {
         var edit = new TextEdit { Dock = DockStyle.Top };
         edit.Properties.NullValuePrompt = placeholder;
         edit.Properties.NullValuePromptShowForEmptyValue = true;
-        if (isPassword)
-        {
-            edit.Properties.UseSystemPasswordChar = true;
-        }
         DesignSystem.StyleInput(edit);
         return (WrapField(label, edit), edit);
     }
@@ -304,7 +414,7 @@ public sealed class AuthForm : XtraForm
         var wrapper = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 64,
+            Height = 66,
             BackColor = ThemePalette.Surface,
             Padding = new Padding(0, 0, 0, 8)
         };
@@ -314,10 +424,10 @@ public sealed class AuthForm : XtraForm
             Text = labelText,
             Dock = DockStyle.Top,
             AutoSizeMode = LabelAutoSizeMode.None,
-            Height = 20
+            Height = 22
         };
-        label.Appearance.Font = ThemeTypography.Caption;
-        label.Appearance.ForeColor = ThemePalette.TextSecondary;
+        label.Appearance.Font = ThemeTypography.BodyStrong;
+        label.Appearance.ForeColor = ThemePalette.TextPrimary;
         label.Appearance.Options.UseFont = true;
         label.Appearance.Options.UseForeColor = true;
         label.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
@@ -336,22 +446,22 @@ public sealed class AuthForm : XtraForm
 
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        var p = ThemePalette.Light;
+        var p = ThemePalette.Current;
 
         int x = 28;
         int y = 36;
 
         var capSvg = SvgIcons.Get("grad-cap", Color.White);
-        using (var bmp = SvgBitmap.Create(capSvg).Render(new Size(34, 34), null))
+        using (var bmp = SvgBitmap.Create(capSvg).Render(new Size(40, 40), null))
         {
-            g.DrawImage(bmp, x, y, 34, 34);
+            g.DrawImage(bmp, x, y, 40, 40);
         }
 
         TextRenderer.DrawText(
             g,
             "Akıllı Asistan",
             ThemeTypography.PageTitle,
-            new Rectangle(x, y + 48, panel.Width - 56, 36),
+            new Rectangle(x, y + 54, panel.Width - 56, 36),
             Color.White,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
@@ -359,7 +469,7 @@ public sealed class AuthForm : XtraForm
             g,
             "Ders ve Devamsızlık Takip Sistemi",
             ThemeTypography.Body,
-            new Rectangle(x, y + 84, panel.Width - 56, 24),
+            new Rectangle(x, y + 90, panel.Width - 56, 24),
             p.SidebarText,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
@@ -371,7 +481,7 @@ public sealed class AuthForm : XtraForm
             "Sınav ve ödev teslim takibi"
         };
 
-        int hy = y + 146;
+        int hy = y + 152;
         foreach (var item in highlights)
         {
             using var dot = new SolidBrush(ColorTranslator.FromHtml("#2DD4BF"));
@@ -394,7 +504,7 @@ public sealed class AuthForm : XtraForm
 
         TextRenderer.DrawText(
             g,
-            "Neon PostgreSQL • Şifreli Oturum",
+            "TLS Şifreli Bağlantı • Güvenli Oturum",
             ThemeTypography.Caption,
             new Rectangle(x + 12, panel.Height - 66, panel.Width - 80, 38),
             p.SidebarMuted,

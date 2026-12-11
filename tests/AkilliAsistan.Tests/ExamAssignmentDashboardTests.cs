@@ -28,7 +28,7 @@ public class ExamAssignmentDashboardTests
     {
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
-        var user = await auth.RegisterAsync(new RegisterRequest("Test Öğrenci", "ea@firat.edu.tr", "123456"));
+        var user = await auth.RegisterAsync(new RegisterRequest("Test Öğrenci", "ea@firat.edu.tr", "12345678"));
 
         var examService = new ExamService(db);
         var generalExam = await examService.CreateAsync(user.Id, new CreateExamRequest(
@@ -67,7 +67,7 @@ public class ExamAssignmentDashboardTests
     {
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
-        var user = await auth.RegisterAsync(new RegisterRequest("Öğrenci", "c@firat.edu.tr", "123456"));
+        var user = await auth.RegisterAsync(new RegisterRequest("Öğrenci", "c@firat.edu.tr", "12345678"));
         var courseService = new CourseService(db, new AbsenceCalculator());
 
         await Assert.ThrowsAsync<ValidationException>(() =>
@@ -90,7 +90,7 @@ public class ExamAssignmentDashboardTests
     {
         await using var db = TestDbHelper.CreateInMemoryContext();
         var auth = new AuthService(db);
-        var user = await auth.RegisterAsync(new RegisterRequest("Halit", "dash@firat.edu.tr", "123456", 60));
+        var user = await auth.RegisterAsync(new RegisterRequest("Halit", "dash@firat.edu.tr", "12345678", 60));
 
         var calc = new AbsenceCalculator();
         var courseService = new CourseService(db, calc);
