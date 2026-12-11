@@ -34,8 +34,6 @@ public sealed class AuthForm : XtraForm
     private readonly EditorButton _eyeButton;
     private readonly LabelControl _capsLockLabel;
     private readonly CheckEdit _rememberMeCheck;
-    private readonly Panel _reminderGroup;
-    private readonly SpinEdit _reminderSpin;
 
     private readonly LabelControl _errorLabel;
     private readonly SimpleButton _submitButton;
@@ -211,15 +209,6 @@ public sealed class AuthForm : XtraForm
         _rememberMeCheck.Properties.Appearance.Options.UseForeColor = true;
         optionsRow.Controls.Add(_rememberMeCheck);
 
-        _reminderSpin = new SpinEdit { Dock = DockStyle.Top };
-        _reminderSpin.Properties.MinValue = 0;
-        _reminderSpin.Properties.MaxValue = 240;
-        _reminderSpin.Properties.IsFloatValue = false;
-        _reminderSpin.EditValue = 60;
-        DesignSystem.StyleInput(_reminderSpin);
-
-        _reminderGroup = WrapField("Varsayılan Ders Öncesi Hatırlatma (dakika)", _reminderSpin);
-
         _errorLabel = new LabelControl
         {
             Dock = DockStyle.Top,
@@ -243,7 +232,6 @@ public sealed class AuthForm : XtraForm
 
         // Dock.Top ters sırada eklenir
         fieldsPanel.Controls.Add(_errorLabel);
-        fieldsPanel.Controls.Add(_reminderGroup);
         fieldsPanel.Controls.Add(optionsRow);
         fieldsPanel.Controls.Add(_capsLockLabel);
         fieldsPanel.Controls.Add(passwordGroup);
@@ -286,7 +274,6 @@ public sealed class AuthForm : XtraForm
         _errorLabel.Visible = false;
 
         _fullNameGroup.Visible = registerMode;
-        _reminderGroup.Visible = registerMode;
 
         _loginTabLabel.Appearance.Font = registerMode ? ThemeTypography.Body : ThemeTypography.BodyStrong;
         _loginTabLabel.Appearance.ForeColor = registerMode ? ThemePalette.TextSecondary : ThemePalette.Primary;
@@ -345,12 +332,11 @@ public sealed class AuthForm : XtraForm
             UserProfileDto profile;
             if (_isRegisterMode)
             {
-                int reminderMinutes = Convert.ToInt32(_reminderSpin.EditValue ?? 60);
                 profile = await _authService.RegisterAsync(new RegisterRequest(
                     _fullNameEdit.Text,
                     _emailEdit.Text,
                     _passwordEdit.Text,
-                    reminderMinutes));
+                    DefaultReminderMinutes: 60));
             }
             else
             {
