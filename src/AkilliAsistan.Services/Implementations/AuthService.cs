@@ -1,0 +1,138 @@
+using System.Net.Mail;
+using AkilliAsistan.Core.Entities;
+using AkilliAsistan.Core.Exceptions;
+using AkilliAsistan.Data.Context;
+using AkilliAsistan.Services.DTOs;
+using AkilliAsistan.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace AkilliAsistan.Services.Implementations;
+
+public sealed class AuthService : IAuthService
+{
+    private readonly AppDbContext _db;
+
+    public AuthService(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<UserProfileDto> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+    {
+        var errors = new List<string>();
+        var fullName = request.FullName?.Trim() ?? string.Empty;
+        var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(fullName))
+        {
+            errors.Add("Ad soyad alanı boş bırakılamaz.");
+        }
+
+        if (!IsValidEmail(email))
+        {
+            errors.Add("Geçerli bir e-posta adresi giriniz.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
+        {
+            errors.Add("Parola en az 6 karakter olmalıdır.");
+        }
+
+        if (request.DefaultReminderMinutes < 0)
+        {
+            errors.Add("Varsayılan hatırlatma süresi negatif olamaz.");
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
+        }
+
+        bool emailExists = await _db.Users.AnyAsync(u => u.Email == email, cancellationToken);
+        if (emailExists)
+        {
+            throw new ValidationException("Bu e-posta adresi ile kayıtlı bir hesap zaten mevcut.");
+        }
+
+        var user = new User
+        {
+            FullName = fullName,
+            Email = email,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
+            DefaultReminderMinutes = request.DefaultReminderMinutes
+        };
+
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return MapProfile(user);
+    }
+
+    public async Task<UserProfileDto> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
+    {
+        var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(request.Password))
+        {
+            throw new ValidationException("E-posta ve parola alanları zorunludur.");
+        }
+
+        var user = await _db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+
+        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        {
+            throw new UnauthorizedDomainException("E-posta adresi veya parola hatalı.");
+        }
+
+        return MapProfile(user);
+    }
+
+    public async Task<UserProfileDto> GetProfileAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("Kullanıcı hesabı bulunamadı.");
+
+        return MapProfile(user);
+    }
+
+    public async Task<UserProfileDto> UpdateDefaultReminderAsync(
+        int userId,
+        int defaultReminderMinutes,
+        CancellationToken cancellationToken = default)
+    {
+        if (defaultReminderMinutes < 0)
+        {
+            throw new ValidationException("Varsayılan hatırlatma süresi negatif olamaz.");
+        }
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("Kullanıcı hesabı bulunamadı.");
+
+        user.DefaultReminderMinutes = defaultReminderMinutes;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return MapProfile(user);
+    }
+
+    private static bool IsValidEmail(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return false;
+        }
+
+        try
+        {
+            var address = new MailAddress(email);
+            return string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static UserProfileDto MapProfile(User user)
+        => new(user.Id, user.FullName, user.Email, user.DefaultReminderMinutes);
+}
