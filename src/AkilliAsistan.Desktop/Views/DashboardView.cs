@@ -4,15 +4,17 @@ using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Desktop.Controls;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Services.Interfaces;
+using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
 
 namespace AkilliAsistan.Desktop.Views;
 
 /// <summary>
 /// Aşama 4 örnek ekranı: Genel Bakış (Dashboard).
-/// Merkezi Design System kurallarıyla KPI kartları, günün dersleri ve devamsızlık özetini gösterir.
+/// Merkezi Design System kurallarıyla KPI kartları, günün dersleri, devamsızlık özeti ve yaklaşan etkinlikleri gösterir.
 /// </summary>
 public sealed class DashboardView : XtraUserControl
 {
@@ -27,10 +29,13 @@ public sealed class DashboardView : XtraUserControl
 
     private readonly LabelControl _todayDateLabel;
     private readonly LabelControl _previewBannerLabel;
+
     private readonly GridControl _todayGrid;
     private readonly GridView _todayGridView;
     private readonly GridControl _absenceGrid;
     private readonly GridView _absenceGridView;
+    private readonly GridControl _upcomingGrid;
+    private readonly GridView _upcomingGridView;
 
     public DashboardView(
         IUserSession session,
@@ -56,20 +61,20 @@ public sealed class DashboardView : XtraUserControl
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 22f));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 118f));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 128f));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         // İnce durum satırı
         _previewBannerLabel = new LabelControl
         {
             Dock = DockStyle.Fill,
-            AutoSizeMode = LabelAutoSizeMode.None,
-            Text = "Önizleme modu — Oturum açıldığında Neon PostgreSQL verileri canlı yüklenir."
+            AutoSizeMode = LabelAutoSizeMode.None
         };
         _previewBannerLabel.Appearance.Font = ThemeTypography.Caption;
         _previewBannerLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
         _previewBannerLabel.Appearance.Options.UseFont = true;
         _previewBannerLabel.Appearance.Options.UseForeColor = true;
+        _previewBannerLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         root.Controls.Add(_previewBannerLabel, 0, 0);
 
         // 4 KPI Kartı satırı
@@ -99,8 +104,8 @@ public sealed class DashboardView : XtraUserControl
         kpiRow.Controls.Add(_upcomingItemsCard, 3, 0);
         root.Controls.Add(kpiRow, 0, 1);
 
-        // Alt 2 sütunlu tablo alanı (%58 / %42)
-        var gridsRow = new TableLayoutPanel
+        // Alt 2 sütunlu alan (%56 sol / %44 sağ)
+        var mainGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
@@ -109,52 +114,58 @@ public sealed class DashboardView : XtraUserControl
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
-        gridsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
-        gridsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
-        gridsRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        mainGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56f));
+        mainGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44f));
+        mainGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         // Sol kart: Bugünün Ders Programı
         (_todayGrid, _todayGridView) = CreateStyledGrid();
-        _todayDateLabel = new LabelControl
-        {
-            AutoSizeMode = LabelAutoSizeMode.Horizontal,
-            Dock = DockStyle.Right
-        };
-        _todayDateLabel.Appearance.Font = ThemeTypography.Caption;
-        _todayDateLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
-        _todayDateLabel.Appearance.Options.UseFont = true;
-        _todayDateLabel.Appearance.Options.UseForeColor = true;
-        _todayDateLabel.Text = DateTime.Now.ToString("dd MMMM yyyy, dddd", new CultureInfo("tr-TR"));
+        _todayGridView.CustomDrawCell += TodayGridView_CustomDrawCell;
 
+        _todayDateLabel = CreateRightAccessory(DateTime.Now.ToString("dd MMMM yyyy, dddd", new CultureInfo("tr-TR")));
         var todayCard = BuildSectionCard("Bugünün Ders Programı", _todayDateLabel, _todayGrid);
         todayCard.Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0);
 
-        // Sağ kart: Devamsızlık Durumu
-        (_absenceGrid, _absenceGridView) = CreateStyledGrid();
-        _absenceGridView.RowCellStyle += AbsenceGridView_RowCellStyle;
-
-        var absenceSub = new LabelControl
+        // Sağ sütun: Üstte Devamsızlık Durumu (%56), Altta Yaklaşan Sınavlar & Ödevler (%44)
+        var rightStack = new TableLayoutPanel
         {
-            AutoSizeMode = LabelAutoSizeMode.Horizontal,
-            Dock = DockStyle.Right,
-            Text = "Her kaçırılan oturum = 1 devamsızlık"
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = ThemePalette.PageBackground,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
         };
-        absenceSub.Appearance.Font = ThemeTypography.Caption;
-        absenceSub.Appearance.ForeColor = ThemePalette.TextSecondary;
-        absenceSub.Appearance.Options.UseFont = true;
-        absenceSub.Appearance.Options.UseForeColor = true;
+        rightStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        rightStack.RowStyles.Add(new RowStyle(SizeType.Percent, 56f));
+        rightStack.RowStyles.Add(new RowStyle(SizeType.Percent, 44f));
 
+        (_absenceGrid, _absenceGridView) = CreateStyledGrid();
+        _absenceGridView.CustomDrawCell += AbsenceGridView_CustomDrawCell;
+
+        var absenceSub = CreateRightAccessory("1 oturum = 1 devamsızlık");
         var absenceCard = BuildSectionCard("Devamsızlık Durumu", absenceSub, _absenceGrid);
-        absenceCard.Margin = Padding.Empty;
+        absenceCard.Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap);
 
-        gridsRow.Controls.Add(todayCard, 0, 0);
-        gridsRow.Controls.Add(absenceCard, 1, 0);
-        root.Controls.Add(gridsRow, 0, 2);
+        (_upcomingGrid, _upcomingGridView) = CreateStyledGrid();
+        _upcomingGridView.CustomDrawCell += UpcomingGridView_CustomDrawCell;
+
+        var upcomingSub = CreateRightAccessory("Önümüzdeki 14 gün");
+        var upcomingCard = BuildSectionCard("Yaklaşan Sınav ve Ödevler", upcomingSub, _upcomingGrid);
+        upcomingCard.Margin = Padding.Empty;
+
+        rightStack.Controls.Add(absenceCard, 0, 0);
+        rightStack.Controls.Add(upcomingCard, 0, 1);
+
+        mainGrid.Controls.Add(todayCard, 0, 0);
+        mainGrid.Controls.Add(rightStack, 1, 0);
+        root.Controls.Add(mainGrid, 0, 2);
 
         Controls.Add(root);
 
         ConfigureTodayGridColumns();
         ConfigureAbsenceGridColumns();
+        ConfigureUpcomingGridColumns();
         LoadPreviewData();
     }
 
@@ -195,6 +206,11 @@ public sealed class DashboardView : XtraUserControl
             DesignSystem.GetRiskLabel(c.Stats.RiskLevel),
             c.Stats.RiskLevel
         )).ToList();
+
+        var upcoming = new List<UpcomingItemRow>();
+        upcoming.AddRange(summary.UpcomingExams.Select(e => new UpcomingItemRow("Sınav", e.Title, e.ExamDate.ToString("dd MMM HH:mm", new CultureInfo("tr-TR")))));
+        upcoming.AddRange(summary.PendingAssignments.Take(5).Select(a => new UpcomingItemRow("Ödev", a.Title, a.DueDate.ToString("dd MMM HH:mm", new CultureInfo("tr-TR")))));
+        _upcomingGrid.DataSource = upcoming;
     }
 
     private void LoadPreviewData()
@@ -220,6 +236,13 @@ public sealed class DashboardView : XtraUserControl
             new("İşletim Sistemleri", "4 / 4", "0", DesignSystem.GetRiskLabel(AbsenceRiskLevel.Critical), AbsenceRiskLevel.Critical),
             new("Veri Yapıları ve Algoritmalar", "0 / 4", "4", DesignSystem.GetRiskLabel(AbsenceRiskLevel.Safe), AbsenceRiskLevel.Safe)
         };
+
+        _upcomingGrid.DataSource = new List<UpcomingItemRow>
+        {
+            new("Sınav", "Veri Tabanı Final Sınavı", "18 Ara 10:00"),
+            new("Ödev", "NTP Dönem Projesi Teslimi", "20 Ara 23:59"),
+            new("Sınav", "İşletim Sistemleri Finali", "22 Ara 13:30")
+        };
     }
 
     private static (GridControl Grid, GridView View) CreateStyledGrid()
@@ -228,19 +251,35 @@ public sealed class DashboardView : XtraUserControl
         var view = new GridView(grid);
         grid.MainView = view;
         grid.ViewCollection.Add(view);
-        DesignSystem.StyleGrid(grid, view);
+        DesignSystem.StyleGrid(grid, view, highlightFocusedRow: false);
         return (grid, view);
     }
 
-    private static PanelControl BuildSectionCard(string title, Control rightAccessory, Control bodyControl)
+    private static LabelControl CreateRightAccessory(string text)
     {
-        var card = new PanelControl { Dock = DockStyle.Fill };
-        DesignSystem.StyleCard(card);
+        var label = new LabelControl
+        {
+            Text = text,
+            Dock = DockStyle.Right,
+            AutoSizeMode = LabelAutoSizeMode.Horizontal,
+            Padding = new Padding(8, 0, 2, 0)
+        };
+        label.Appearance.Font = ThemeTypography.Caption;
+        label.Appearance.ForeColor = ThemePalette.TextSecondary;
+        label.Appearance.Options.UseFont = true;
+        label.Appearance.Options.UseForeColor = true;
+        label.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        return label;
+    }
+
+    private static ModernCardPanel BuildSectionCard(string title, Control rightAccessory, Control bodyControl)
+    {
+        var card = new ModernCardPanel { Dock = DockStyle.Fill };
 
         var header = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 32,
+            Height = 34,
             BackColor = ThemePalette.Surface,
             Padding = new Padding(0, 0, 0, ThemeSpacing.Unit)
         };
@@ -255,6 +294,7 @@ public sealed class DashboardView : XtraUserControl
         titleLabel.Appearance.ForeColor = ThemePalette.TextPrimary;
         titleLabel.Appearance.Options.UseFont = true;
         titleLabel.Appearance.Options.UseForeColor = true;
+        titleLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
 
         header.Controls.Add(titleLabel);
         header.Controls.Add(rightAccessory);
@@ -269,23 +309,51 @@ public sealed class DashboardView : XtraUserControl
         _todayGridView.Columns.Clear();
         _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.TimeRange), "Saat").Width = 105;
         _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.CourseName), "Ders").Width = 210;
-        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Classroom), "Sınıf").Width = 110;
-        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Reminder), "Hatırlatma").Width = 95;
-        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Status), "Durum").Width = 115;
+        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Classroom), "Sınıf").Width = 105;
+        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Reminder), "Hatırlatma").Width = 90;
+        _todayGridView.Columns.AddVisible(nameof(TodayLessonRow.Status), "Durum").Width = 135;
         _todayGridView.OptionsView.ColumnAutoWidth = true;
     }
 
     private void ConfigureAbsenceGridColumns()
     {
         _absenceGridView.Columns.Clear();
-        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.CourseName), "Ders").Width = 180;
-        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.UsedOfMax), "Kullanılan").Width = 85;
-        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.Remaining), "Kalan").Width = 65;
-        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.RiskLabel), "Durum").Width = 95;
+        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.CourseName), "Ders").Width = 190;
+        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.UsedOfMax), "Kullanılan").Width = 80;
+        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.Remaining), "Kalan").Width = 60;
+        _absenceGridView.Columns.AddVisible(nameof(AbsenceOverviewRow.RiskLabel), "Durum").Width = 105;
         _absenceGridView.OptionsView.ColumnAutoWidth = true;
     }
 
-    private void AbsenceGridView_RowCellStyle(object sender, RowCellStyleEventArgs e)
+    private void ConfigureUpcomingGridColumns()
+    {
+        _upcomingGridView.Columns.Clear();
+        _upcomingGridView.Columns.AddVisible(nameof(UpcomingItemRow.Category), "Tür").Width = 75;
+        _upcomingGridView.Columns.AddVisible(nameof(UpcomingItemRow.Title), "Başlık").Width = 220;
+        _upcomingGridView.Columns.AddVisible(nameof(UpcomingItemRow.DateText), "Tarih").Width = 115;
+        _upcomingGridView.OptionsView.ColumnAutoWidth = true;
+    }
+
+    private void TodayGridView_CustomDrawCell(object sender, RowCellCustomDrawEventArgs e)
+    {
+        if (e.Column.FieldName != nameof(TodayLessonRow.Status))
+        {
+            return;
+        }
+
+        string status = e.CellValue?.ToString() ?? string.Empty;
+        (Color back, Color fore) = status switch
+        {
+            "Yoklama Bekliyor" => (ThemePalette.WarningBack, ThemePalette.WarningFore),
+            "Devam Ediyor" => (ThemePalette.PrimarySoft, ThemePalette.Primary),
+            "Tamamlandı" => (ThemePalette.SafeBack, ThemePalette.SafeFore),
+            _ => (ThemePalette.SurfaceHover, ThemePalette.TextSecondary)
+        };
+
+        DesignSystem.DrawStatusPill(e, status, back, fore);
+    }
+
+    private void AbsenceGridView_CustomDrawCell(object sender, RowCellCustomDrawEventArgs e)
     {
         if (e.Column.FieldName != nameof(AbsenceOverviewRow.RiskLabel))
         {
@@ -294,8 +362,24 @@ public sealed class DashboardView : XtraUserControl
 
         if (_absenceGridView.GetRow(e.RowHandle) is AbsenceOverviewRow row)
         {
-            DesignSystem.ApplyRiskStyle(e.Appearance, row.RiskLevel);
+            var (back, fore) = DesignSystem.GetRiskColors(row.RiskLevel);
+            DesignSystem.DrawStatusPill(e, row.RiskLabel, back, fore);
         }
+    }
+
+    private void UpcomingGridView_CustomDrawCell(object sender, RowCellCustomDrawEventArgs e)
+    {
+        if (e.Column.FieldName != nameof(UpcomingItemRow.Category))
+        {
+            return;
+        }
+
+        string category = e.CellValue?.ToString() ?? string.Empty;
+        (Color back, Color fore) = category == "Sınav"
+            ? (ThemePalette.CriticalBack, ThemePalette.CriticalFore)
+            : (ThemePalette.PrimarySoft, ThemePalette.Primary);
+
+        DesignSystem.DrawStatusPill(e, category, back, fore);
     }
 
     private sealed record TodayLessonRow(
@@ -311,4 +395,9 @@ public sealed class DashboardView : XtraUserControl
         string Remaining,
         string RiskLabel,
         AbsenceRiskLevel RiskLevel);
+
+    private sealed record UpcomingItemRow(
+        string Category,
+        string Title,
+        string DateText);
 }

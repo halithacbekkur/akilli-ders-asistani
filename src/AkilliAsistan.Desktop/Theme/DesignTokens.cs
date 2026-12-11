@@ -119,7 +119,10 @@ public static class ThemeSpacing
     public const int CardPadding = 16;
     public const int GridRowHeight = 34;
     public const int GridHeaderHeight = 36;
-    public const int SidebarWidth = 220;
-    public const int HeaderHeight = 60;
+    public const int SidebarWidth = 240;
+    public const int HeaderHeight = 72;
     public const int ButtonHeight = 34;
+    public const int CardCornerRadius = 8;
+    public const int ButtonCornerRadius = 6;
+    public const int PillCornerRadius = 6;
 }

@@ -4,11 +4,11 @@ using DevExpress.XtraEditors;
 namespace AkilliAsistan.Desktop.Controls;
 
 /// <summary>
-/// Merkezi Design System kurallarına uygun sade KPI özet kartı.
+/// Merkezi Design System kurallarına uygun, tek çerçeveli sade KPI özet kartı.
 /// </summary>
 public sealed class KpiCardControl : XtraUserControl
 {
-    private readonly PanelControl _card;
+    private readonly ModernCardPanel _card;
     private readonly LabelControl _titleLabel;
     private readonly LabelControl _valueLabel;
     private readonly LabelControl _subtitleLabel;
@@ -19,8 +19,11 @@ public sealed class KpiCardControl : XtraUserControl
         Margin = Padding.Empty;
         Padding = Padding.Empty;
 
-        _card = new PanelControl { Dock = DockStyle.Fill };
-        DesignSystem.StyleCard(_card);
+        _card = new ModernCardPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(ThemeSpacing.CardPadding, 14, ThemeSpacing.CardPadding, 14)
+        };
 
         var stack = new TableLayoutPanel
         {
@@ -33,8 +36,8 @@ public sealed class KpiCardControl : XtraUserControl
         };
         stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 20f));
-        stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
-        stack.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 42f));
+        stack.RowStyles.Add(new RowStyle(SizeType.Absolute, 22f));
 
         _titleLabel = new LabelControl
         {
@@ -45,6 +48,7 @@ public sealed class KpiCardControl : XtraUserControl
         _titleLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
         _titleLabel.Appearance.Options.UseFont = true;
         _titleLabel.Appearance.Options.UseForeColor = true;
+        _titleLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
 
         _valueLabel = new LabelControl
         {
@@ -55,6 +59,7 @@ public sealed class KpiCardControl : XtraUserControl
         _valueLabel.Appearance.ForeColor = ThemePalette.TextPrimary;
         _valueLabel.Appearance.Options.UseFont = true;
         _valueLabel.Appearance.Options.UseForeColor = true;
+        _valueLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
 
         _subtitleLabel = new LabelControl
         {
@@ -65,6 +70,7 @@ public sealed class KpiCardControl : XtraUserControl
         _subtitleLabel.Appearance.ForeColor = ThemePalette.TextMuted;
         _subtitleLabel.Appearance.Options.UseFont = true;
         _subtitleLabel.Appearance.Options.UseForeColor = true;
+        _subtitleLabel.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
 
         stack.Controls.Add(_titleLabel, 0, 0);
         stack.Controls.Add(_valueLabel, 0, 1);

@@ -1,10 +1,13 @@
+using System.Drawing.Drawing2D;
 using AkilliAsistan.Core.Enums;
+using AkilliAsistan.Desktop.Controls;
 using DevExpress.LookAndFeel;
 using DevExpress.Utils;
 using DevExpress.XtraBars.Navigation;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
 
 namespace AkilliAsistan.Desktop.Theme;
@@ -64,32 +67,34 @@ public static class DesignSystem
         button.AppearancePressed.ForeColor = ThemePalette.PrimaryTextOnAccent;
         button.AppearancePressed.Options.UseBackColor = true;
         button.AppearancePressed.Options.UseForeColor = true;
+
+        ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, borderColor: null);
     }
 
     public static void StyleSecondaryButton(SimpleButton button)
     {
         button.LookAndFeel.UseDefaultLookAndFeel = false;
         button.LookAndFeel.Style = LookAndFeelStyle.Flat;
-        button.ButtonStyle = BorderStyles.Simple;
+        button.ButtonStyle = BorderStyles.NoBorder;
         button.Height = ThemeSpacing.ButtonHeight;
         button.Cursor = Cursors.Hand;
 
         button.Appearance.BackColor = ThemePalette.Surface;
         button.Appearance.ForeColor = ThemePalette.TextPrimary;
-        button.Appearance.BorderColor = ThemePalette.Border;
         button.Appearance.Font = ThemeTypography.Body;
         button.Appearance.Options.UseBackColor = true;
         button.Appearance.Options.UseForeColor = true;
-        button.Appearance.Options.UseBorderColor = true;
         button.Appearance.Options.UseFont = true;
 
         button.AppearanceHovered.BackColor = ThemePalette.SurfaceHover;
         button.AppearanceHovered.ForeColor = ThemePalette.TextPrimary;
         button.AppearanceHovered.Options.UseBackColor = true;
         button.AppearanceHovered.Options.UseForeColor = true;
+
+        ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, borderColor: ThemePalette.Border);
     }
 
-    public static void StyleGrid(GridControl grid, GridView view)
+    public static void StyleGrid(GridControl grid, GridView view, bool highlightFocusedRow = true)
     {
         grid.LookAndFeel.UseDefaultLookAndFeel = true;
 
@@ -101,20 +106,23 @@ public static class DesignSystem
         view.OptionsView.EnableAppearanceEvenRow = false;
         view.OptionsBehavior.Editable = false;
         view.OptionsSelection.EnableAppearanceFocusedCell = false;
+        view.OptionsSelection.EnableAppearanceFocusedRow = highlightFocusedRow;
         view.FocusRectStyle = DrawFocusRectStyle.None;
 
         view.RowHeight = ThemeSpacing.GridRowHeight;
         view.ColumnPanelRowHeight = ThemeSpacing.GridHeaderHeight;
+        view.UserCellPadding = new Padding(8, 0, 8, 0);
 
         view.Appearance.HorzLine.BackColor = ThemePalette.Border;
         view.Appearance.HorzLine.Options.UseBackColor = true;
 
-        view.Appearance.HeaderPanel.Font = ThemeTypography.BodyStrong;
+        view.Appearance.HeaderPanel.Font = ThemeTypography.Caption;
         view.Appearance.HeaderPanel.ForeColor = ThemePalette.TextSecondary;
         view.Appearance.HeaderPanel.BackColor = ThemePalette.PageBackground;
         view.Appearance.HeaderPanel.Options.UseFont = true;
         view.Appearance.HeaderPanel.Options.UseForeColor = true;
         view.Appearance.HeaderPanel.Options.UseBackColor = true;
+        view.Appearance.HeaderPanel.TextOptions.HAlignment = HorzAlignment.Near;
 
         view.Appearance.Row.Font = ThemeTypography.Body;
         view.Appearance.Row.ForeColor = ThemePalette.TextPrimary;
@@ -153,11 +161,13 @@ public static class DesignSystem
         accordion.Appearance.Item.Normal.ForeColor = ThemePalette.TextPrimary;
         accordion.Appearance.Item.Normal.Options.UseFont = true;
         accordion.Appearance.Item.Normal.Options.UseForeColor = true;
+        accordion.Appearance.Item.Normal.TextOptions.WordWrap = WordWrap.NoWrap;
 
         accordion.Appearance.Item.Hovered.BackColor = ThemePalette.SurfaceHover;
         accordion.Appearance.Item.Hovered.ForeColor = ThemePalette.TextPrimary;
         accordion.Appearance.Item.Hovered.Options.UseBackColor = true;
         accordion.Appearance.Item.Hovered.Options.UseForeColor = true;
+        accordion.Appearance.Item.Hovered.TextOptions.WordWrap = WordWrap.NoWrap;
 
         accordion.Appearance.Item.Pressed.BackColor = ThemePalette.PrimarySoft;
         accordion.Appearance.Item.Pressed.ForeColor = ThemePalette.Primary;
@@ -165,6 +175,7 @@ public static class DesignSystem
         accordion.Appearance.Item.Pressed.Options.UseBackColor = true;
         accordion.Appearance.Item.Pressed.Options.UseForeColor = true;
         accordion.Appearance.Item.Pressed.Options.UseFont = true;
+        accordion.Appearance.Item.Pressed.TextOptions.WordWrap = WordWrap.NoWrap;
 
         accordion.Appearance.Group.Normal.Font = ThemeTypography.Caption;
         accordion.Appearance.Group.Normal.ForeColor = ThemePalette.TextMuted;
@@ -172,24 +183,50 @@ public static class DesignSystem
         accordion.Appearance.Group.Normal.Options.UseForeColor = true;
     }
 
-    public static void ApplyRiskStyle(AppearanceObject appearance, AbsenceRiskLevel risk)
+    /// <summary>
+    /// Tablo hücresinin tamamını boyamak yerine modern, yumuşak köşeli durum rozeti (pill badge) çizer.
+    /// </summary>
+    public static void DrawStatusPill(RowCellCustomDrawEventArgs e, string text, Color backColor, Color foreColor)
     {
-        (Color back, Color fore) = risk switch
+        e.DefaultDraw();
+        using (var bgBrush = new SolidBrush(ThemePalette.Surface))
         {
-            AbsenceRiskLevel.Safe => (ThemePalette.SafeBack, ThemePalette.SafeFore),
-            AbsenceRiskLevel.Warning => (ThemePalette.WarningBack, ThemePalette.WarningFore),
-            AbsenceRiskLevel.Critical => (ThemePalette.CriticalBack, ThemePalette.CriticalFore),
-            AbsenceRiskLevel.Exceeded => (ThemePalette.ExceededBack, ThemePalette.ExceededFore),
-            _ => (ThemePalette.Surface, ThemePalette.TextPrimary)
-        };
+            e.Graphics.FillRectangle(bgBrush, e.Bounds);
+        }
 
-        appearance.BackColor = back;
-        appearance.ForeColor = fore;
-        appearance.Font = ThemeTypography.BodyStrong;
-        appearance.Options.UseBackColor = true;
-        appearance.Options.UseForeColor = true;
-        appearance.Options.UseFont = true;
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+        var textSize = TextRenderer.MeasureText(text, ThemeTypography.Caption);
+        int pillWidth = Math.Min(e.Bounds.Width - 10, textSize.Width + 14);
+        int pillHeight = 22;
+        int x = e.Bounds.X + 6;
+        int y = e.Bounds.Y + (e.Bounds.Height - pillHeight) / 2;
+
+        var pillRect = new RectangleF(x, y, pillWidth, pillHeight);
+        using var path = ModernCardPanel.CreateRoundedPath(pillRect, ThemeSpacing.PillCornerRadius);
+        using var pillBrush = new SolidBrush(backColor);
+        e.Graphics.FillPath(pillBrush, path);
+
+        var textRect = new Rectangle(x, y, pillWidth, pillHeight);
+        TextRenderer.DrawText(
+            e.Graphics,
+            text,
+            ThemeTypography.Caption,
+            textRect,
+            foreColor,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        e.Handled = true;
     }
+
+    public static (Color Back, Color Fore) GetRiskColors(AbsenceRiskLevel risk) => risk switch
+    {
+        AbsenceRiskLevel.Safe => (ThemePalette.SafeBack, ThemePalette.SafeFore),
+        AbsenceRiskLevel.Warning => (ThemePalette.WarningBack, ThemePalette.WarningFore),
+        AbsenceRiskLevel.Critical => (ThemePalette.CriticalBack, ThemePalette.CriticalFore),
+        AbsenceRiskLevel.Exceeded => (ThemePalette.ExceededBack, ThemePalette.ExceededFore),
+        _ => (ThemePalette.SurfaceHover, ThemePalette.TextSecondary)
+    };
 
     public static string GetRiskLabel(AbsenceRiskLevel risk) => risk switch
     {
@@ -199,4 +236,63 @@ public static class DesignSystem
         AbsenceRiskLevel.Exceeded => "Sınır Aşıldı",
         _ => "-"
     };
+
+    /// <summary>
+    /// Pencere başlık çubuğu ve sistem tepsisi için sade Deep Teal monogram uygulama ikonu üretir.
+    /// </summary>
+    public static Icon CreateAppIcon()
+    {
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+
+            using var path = ModernCardPanel.CreateRoundedPath(new RectangleF(1, 1, 29, 29), 7f);
+            using var brush = new SolidBrush(ThemePalette.Primary);
+            g.FillPath(brush, path);
+
+            using var font = new Font("Segoe UI Semibold", 15f, FontStyle.Regular, GraphicsUnit.Pixel);
+            TextRenderer.DrawText(
+                g,
+                "A",
+                font,
+                new Rectangle(0, 0, 32, 31),
+                ThemePalette.PrimaryTextOnAccent,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+
+        return Icon.FromHandle(bmp.GetHicon());
+    }
+
+    private static void ApplyRoundedButtonCorners(SimpleButton button, int radius, Color? borderColor)
+    {
+        void UpdateRegion()
+        {
+            if (button.Width <= 0 || button.Height <= 0)
+            {
+                return;
+            }
+
+            using var path = ModernCardPanel.CreateRoundedPath(
+                new RectangleF(0, 0, button.Width, button.Height),
+                radius);
+            button.Region = new Region(path);
+        }
+
+        button.SizeChanged += (_, _) => UpdateRegion();
+        button.HandleCreated += (_, _) => UpdateRegion();
+
+        if (borderColor.HasValue)
+        {
+            button.Paint += (_, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                var rect = new RectangleF(0.5f, 0.5f, button.Width - 1.5f, button.Height - 1.5f);
+                using var path = ModernCardPanel.CreateRoundedPath(rect, radius);
+                using var pen = new Pen(borderColor.Value, 1f);
+                e.Graphics.DrawPath(pen, path);
+            };
+        }
+    }
 }

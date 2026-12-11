@@ -14,8 +14,7 @@ public sealed class PlaceholderPageView : XtraUserControl
         BackColor = ThemePalette.PageBackground;
         Padding = new Padding(ThemeSpacing.OuterMargin);
 
-        var card = new PanelControl { Dock = DockStyle.Fill };
-        DesignSystem.StyleCard(card);
+        var card = new ModernCardPanel { Dock = DockStyle.Fill };
 
         var container = new TableLayoutPanel
         {
