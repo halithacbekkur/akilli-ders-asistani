@@ -2,6 +2,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Desktop.Controls;
+using AkilliAsistan.Desktop.Infrastructure;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Desktop.Views;
 using DevExpress.Utils;
@@ -18,6 +19,7 @@ public sealed class MainForm : XtraForm
 {
     private readonly DashboardView _dashboardView;
     private readonly CoursesView _coursesView;
+    private readonly ScheduleView _scheduleView;
     private readonly IUserSession _session;
 
     public bool LogoutRequested { get; private set; }
@@ -50,10 +52,11 @@ public sealed class MainForm : XtraForm
     private string _activeKey = "dashboard";
     private readonly Dictionary<string, (NavigationPage Page, AccordionControlElement NavItem, string IconKey, string Title, string Subtitle)> _pages = new();
 
-    public MainForm(DashboardView dashboardView, CoursesView coursesView, IUserSession session)
+    public MainForm(DashboardView dashboardView, CoursesView coursesView, ScheduleView scheduleView, IUserSession session)
     {
         _dashboardView = dashboardView;
         _coursesView = coursesView;
+        _scheduleView = scheduleView;
         _session = session;
 
         Text = "Akıllı Asistan — Ders ve Devamsızlık";
@@ -160,7 +163,7 @@ public sealed class MainForm : XtraForm
 
             TextRenderer.DrawText(
                 e.Graphics,
-                "v1.0.0 • Neon PostgreSQL",
+                "v1.0.0 • Bağlantı Aktif",
                 ThemeTypography.Caption,
                 new Rectangle(40, 35, _statusFooter.Width - 58, 18),
                 p.SidebarMuted,
@@ -264,6 +267,7 @@ public sealed class MainForm : XtraForm
         var avatarMenu = new ContextMenuStrip();
         avatarMenu.Items.Add("Çıkış Yap", null, (_, _) =>
         {
+            RememberMeStore.Clear();
             _session.Clear();
             LogoutRequested = true;
             Close();
@@ -369,7 +373,12 @@ public sealed class MainForm : XtraForm
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
 
         _dashboardView.NavigationRequested += (_, key) => NavigateTo(key);
-        _coursesView.CoursesChanged += async (_, _) => await _dashboardView.RefreshDataAsync();
+        _coursesView.CoursesChanged += async (_, _) =>
+        {
+            await _dashboardView.RefreshDataAsync();
+            await _scheduleView.RefreshDataAsync();
+        };
+        _scheduleView.ScheduleChanged += async (_, _) => await _dashboardView.RefreshDataAsync();
 
         BuildNavigation();
         ApplyTheme();
@@ -379,6 +388,7 @@ public sealed class MainForm : XtraForm
         {
             await _dashboardView.RefreshDataAsync();
             await _coursesView.RefreshDataAsync();
+            await _scheduleView.RefreshDataAsync();
         };
 
         // Tek saat kaynağı: 30 sn'de bir selamlama, tarih ve Dashboard durumları aynı 'now' ile tazelenir
@@ -510,7 +520,7 @@ public sealed class MainForm : XtraForm
 
         AddNavItem(mainGroup, "dashboard", "Genel Bakış", "Bugünkü akademik durumun aşağıda.", "dashboard", _dashboardView);
         AddNavItem(mainGroup, "courses", "Dersler", "Ders listesi ve devamsızlık sınır tanımları", "courses", _coursesView);
-        AddNavItem(mainGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "schedule", new PlaceholderPageView("Haftalık Ders Programı", "Çakışma kontrollü haftalık ders programı ekranı Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "schedule", _scheduleView);
         AddNavItem(mainGroup, "attendance", "Yoklama", "Ders sonrası yoklama kayıtları ve girilmemiş oturumlar", "attendance", new PlaceholderPageView("Yoklama ve Devamsızlık", "Katıldı / Katılmadı / İptal-Muaf kayıtları ve girilmemiş yoklamalar listesi Aşama 5'te eklenecektir."));
         AddNavItem(mainGroup, "exams", "Sınavlar", "Yaklaşan sınav tarihleri ve sınav yerleri", "exams", new PlaceholderPageView("Sınav Takvimi", "Derse bağlı veya genel sınav takibi Aşama 5'te eklenecektir."));
         AddNavItem(mainGroup, "assignments", "Ödevler", "Teslim tarihi yaklaşan ödev ve görevler", "assignments", new PlaceholderPageView("Ödev ve Görevler", "Tamamlanma takipli ödev/görev yönetimi Aşama 5'te eklenecektir."));

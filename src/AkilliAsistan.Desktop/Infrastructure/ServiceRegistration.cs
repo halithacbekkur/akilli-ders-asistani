@@ -48,6 +48,7 @@ public static class ServiceRegistration
         services.AddTransient<AuthForm>();
         services.AddTransient<DashboardView>();
         services.AddTransient<CoursesView>();
+        services.AddTransient<ScheduleView>();
         services.AddTransient<MainForm>();
 
         return services.BuildServiceProvider();
