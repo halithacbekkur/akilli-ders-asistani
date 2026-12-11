@@ -45,6 +45,18 @@ public static class DesignSystem
         form.Font = ThemeTypography.Body;
     }
 
+    public static void StyleInput(BaseEdit edit)
+    {
+        edit.Properties.Appearance.Font = ThemeTypography.Body;
+        edit.Properties.Appearance.BackColor = ThemePalette.Surface;
+        edit.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
+        edit.Properties.Appearance.Options.UseFont = true;
+        edit.Properties.Appearance.Options.UseBackColor = true;
+        edit.Properties.Appearance.Options.UseForeColor = true;
+        edit.Properties.AutoHeight = false;
+        edit.Height = ThemeSpacing.ButtonHeight;
+    }
+
     public static void StylePrimaryButton(SimpleButton button)
     {
         button.LookAndFeel.UseDefaultLookAndFeel = false;

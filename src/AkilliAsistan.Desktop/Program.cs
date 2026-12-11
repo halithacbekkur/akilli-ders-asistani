@@ -26,8 +26,25 @@ internal static class Program
         };
 
         using var serviceProvider = ServiceRegistration.BuildServiceProvider();
-        var mainForm = serviceProvider.GetRequiredService<MainForm>();
-        Application.Run(mainForm);
+
+        while (true)
+        {
+            using var authScope = serviceProvider.CreateScope();
+            var authForm = authScope.ServiceProvider.GetRequiredService<AuthForm>();
+            if (authForm.ShowDialog() != DialogResult.OK)
+            {
+                break;
+            }
+
+            using var mainScope = serviceProvider.CreateScope();
+            var mainForm = mainScope.ServiceProvider.GetRequiredService<MainForm>();
+            Application.Run(mainForm);
+
+            if (!mainForm.LogoutRequested)
+            {
+                break;
+            }
+        }
     }
 
     private static void HandleException(Exception ex)

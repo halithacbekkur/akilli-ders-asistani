@@ -45,7 +45,9 @@ public static class ServiceRegistration
         }
 
         services.AddSingleton<IUserSession, UserSession>();
+        services.AddTransient<AuthForm>();
         services.AddTransient<DashboardView>();
+        services.AddTransient<CoursesView>();
         services.AddTransient<MainForm>();
 
         return services.BuildServiceProvider();

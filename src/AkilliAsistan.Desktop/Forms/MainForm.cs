@@ -17,7 +17,10 @@ namespace AkilliAsistan.Desktop.Forms;
 public sealed class MainForm : XtraForm
 {
     private readonly DashboardView _dashboardView;
+    private readonly CoursesView _coursesView;
     private readonly IUserSession _session;
+
+    public bool LogoutRequested { get; private set; }
 
     private readonly Panel _leftContainer;
     private readonly Panel _brandPanel;
@@ -47,9 +50,10 @@ public sealed class MainForm : XtraForm
     private string _activeKey = "dashboard";
     private readonly Dictionary<string, (NavigationPage Page, AccordionControlElement NavItem, string IconKey, string Title, string Subtitle)> _pages = new();
 
-    public MainForm(DashboardView dashboardView, IUserSession session)
+    public MainForm(DashboardView dashboardView, CoursesView coursesView, IUserSession session)
     {
         _dashboardView = dashboardView;
+        _coursesView = coursesView;
         _session = session;
 
         Text = "Akıllı Asistan — Ders ve Devamsızlık";
@@ -257,6 +261,15 @@ public sealed class MainForm : XtraForm
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         };
 
+        var avatarMenu = new ContextMenuStrip();
+        avatarMenu.Items.Add("Çıkış Yap", null, (_, _) =>
+        {
+            _session.Clear();
+            LogoutRequested = true;
+            Close();
+        });
+        _avatarPanel.Click += (_, _) => avatarMenu.Show(_avatarPanel, new Point(0, _avatarPanel.Height));
+
         _bellPanel = new Panel
         {
             Width = 34,
@@ -356,10 +369,17 @@ public sealed class MainForm : XtraForm
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
 
         _dashboardView.NavigationRequested += (_, key) => NavigateTo(key);
+        _coursesView.CoursesChanged += async (_, _) => await _dashboardView.RefreshDataAsync();
 
         BuildNavigation();
         ApplyTheme();
         NavigateTo("dashboard");
+
+        Shown += async (_, _) =>
+        {
+            await _dashboardView.RefreshDataAsync();
+            await _coursesView.RefreshDataAsync();
+        };
 
         // Tek saat kaynağı: 30 sn'de bir selamlama, tarih ve Dashboard durumları aynı 'now' ile tazelenir
         _clockTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
@@ -489,7 +509,7 @@ public sealed class MainForm : XtraForm
         };
 
         AddNavItem(mainGroup, "dashboard", "Genel Bakış", "Bugünkü akademik durumun aşağıda.", "dashboard", _dashboardView);
-        AddNavItem(mainGroup, "courses", "Dersler", "Ders listesi ve devamsızlık sınır tanımları", "courses", new PlaceholderPageView("Ders Yönetimi", "DevExpress GridControl tabanlı ders ekleme, düzenleme ve devamsızlık sınırı (%) tanımlama ekranı Aşama 5'te eklenecektir."));
+        AddNavItem(mainGroup, "courses", "Dersler", "Ders listesi ve devamsızlık sınır tanımları", "courses", _coursesView);
         AddNavItem(mainGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "schedule", new PlaceholderPageView("Haftalık Ders Programı", "Çakışma kontrollü haftalık ders programı ekranı Aşama 5'te eklenecektir."));
         AddNavItem(mainGroup, "attendance", "Yoklama", "Ders sonrası yoklama kayıtları ve girilmemiş oturumlar", "attendance", new PlaceholderPageView("Yoklama ve Devamsızlık", "Katıldı / Katılmadı / İptal-Muaf kayıtları ve girilmemiş yoklamalar listesi Aşama 5'te eklenecektir."));
         AddNavItem(mainGroup, "exams", "Sınavlar", "Yaklaşan sınav tarihleri ve sınav yerleri", "exams", new PlaceholderPageView("Sınav Takvimi", "Derse bağlı veya genel sınav takibi Aşama 5'te eklenecektir."));
