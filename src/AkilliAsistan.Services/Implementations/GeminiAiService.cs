@@ -368,24 +368,35 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
             throw new InvalidOperationException("Gemini API anahtarı yapılandırılmamış.");
         }
 
-        const string fallbackModel = "gemini-3.6-flash";
-        (bool success, int statusCode, string body) = await SendGenerateContentAsync(
-            _modelName, systemInstruction, contents, expectJson, tools, cancellationToken);
+        string[] candidateModels = new[] { _modelName, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest" }
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
-        if (!success && (statusCode is 503 or 429) &&
-            !string.Equals(_modelName, fallbackModel, StringComparison.OrdinalIgnoreCase))
+        int lastStatus = 0;
+        string lastBody = string.Empty;
+
+        foreach (string model in candidateModels)
         {
-            (success, statusCode, body) = await SendGenerateContentAsync(
-                fallbackModel, systemInstruction, contents, expectJson, tools, cancellationToken);
+            (bool success, int statusCode, string body) = await SendGenerateContentAsync(
+                model, systemInstruction, contents, expectJson, tools, cancellationToken);
+
+            if (success)
+            {
+                return body;
+            }
+
+            lastStatus = statusCode;
+            lastBody = body;
+
+            if (statusCode is not (429 or 503 or 404))
+            {
+                break;
+            }
         }
 
-        if (!success)
-        {
-            string errMsg = ExtractApiErrorMessage(body) ?? $"HTTP {statusCode}";
-            throw new InvalidOperationException(errMsg);
-        }
-
-        return body;
+        string errMsg = ExtractApiErrorMessage(lastBody) ?? $"HTTP {lastStatus}";
+        throw new InvalidOperationException(errMsg);
     }
 
     private async Task<(bool Success, int StatusCode, string Body)> SendGenerateContentAsync(
@@ -1525,15 +1536,16 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         {
             sb.AppendLine($"{step++}. Yoklaması girilmemiş {s.PendingAttendances.Count} oturumunu Devamsızlık Takibi sayfasından işaretle.");
         }
+        var tr = new CultureInfo("tr-TR");
         if (s.PendingAssignments.Count > 0)
         {
             var a = s.PendingAssignments[0];
-            sb.AppendLine($"{step++}. İlk yaklaşan ödev: {a.DueDate:dd MMMM HH:mm} tarihli '{a.Title}' görevini tamamla.");
+            sb.AppendLine($"{step++}. İlk yaklaşan ödev: {a.DueDate.ToString("dd MMMM HH:mm", tr)} tarihli '{a.Title}' görevini tamamla.");
         }
         if (s.UpcomingExams.Count > 0)
         {
             var e = s.UpcomingExams[0];
-            sb.AppendLine($"{step}. İlk sınav: {e.ExamDate:dd MMMM HH:mm} — {e.Title} ({e.CourseName ?? "Genel"}) için hazırlığa öncelik ver.");
+            sb.AppendLine($"{step}. İlk sınav: {e.ExamDate.ToString("dd MMMM HH:mm", tr)} — {e.Title} ({e.CourseName ?? "Genel"}) için hazırlığa öncelik ver.");
         }
 
         return sb.ToString().Trim();
