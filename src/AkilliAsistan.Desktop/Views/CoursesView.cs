@@ -29,7 +29,7 @@ public sealed class CoursesView : XtraUserControl
     private readonly Panel _toolbarPanel;
     private readonly Panel _searchBox;
     private readonly Panel _searchIconPanel;
-    private readonly TextEdit _searchEdit;
+    private readonly TextBox _searchEdit;
     private readonly Panel _filterContainer;
     private readonly FlowLayoutPanel _filterButtonsPanel;
     private readonly SimpleButton _filterAllBtn;
@@ -73,7 +73,7 @@ public sealed class CoursesView : XtraUserControl
         {
             Dock = DockStyle.Left,
             Width = 340,
-            Padding = new Padding(10, 6, 10, 6)
+            Padding = new Padding(10, 2, 10, 2)
         };
         _searchBox.Paint += (_, e) =>
         {
@@ -96,15 +96,25 @@ public sealed class CoursesView : XtraUserControl
             e.Graphics.DrawImage(bmp, 1, (_searchIconPanel.Height - 15) / 2, 15, 15);
         };
 
-        var searchEditHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 1, 0, 0) };
-        _searchEdit = new TextEdit { Dock = DockStyle.Fill };
-        _searchEdit.Properties.BorderStyle = BorderStyles.NoBorder;
-        _searchEdit.Properties.NullValuePrompt = "Ders adı, kodu veya öğretim üyesi ara...";
-        _searchEdit.Properties.NullValuePromptShowForEmptyValue = true;
+        var searchEditHost = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
+        _searchEdit = new TextBox
+        {
+            BorderStyle = BorderStyle.None,
+            PlaceholderText = "Ders adı, kodu veya öğretim üyesi ara...",
+            Font = ThemeTypography.Body
+        };
         _searchEdit.Enter += (_, _) => { _searchFocused = true; _searchBox.Invalidate(); };
         _searchEdit.Leave += (_, _) => { _searchFocused = false; _searchBox.Invalidate(); };
-        _searchEdit.EditValueChanged += (_, _) => ApplyFilter();
+        _searchEdit.TextChanged += (_, _) => ApplyFilter();
+        void LayoutSearchInput()
+        {
+            _searchEdit.Width = Math.Max(60, searchEditHost.ClientSize.Width - 6);
+            _searchEdit.Location = new Point(4, Math.Max(0, (searchEditHost.ClientSize.Height - _searchEdit.Height) / 2));
+        }
+        searchEditHost.Resize += (_, _) => LayoutSearchInput();
+        searchEditHost.Click += (_, _) => _searchEdit.Focus();
         searchEditHost.Controls.Add(_searchEdit);
+        LayoutSearchInput();
 
         _searchBox.Controls.Add(searchEditHost);
         _searchBox.Controls.Add(_searchIconPanel);
@@ -238,13 +248,9 @@ public sealed class CoursesView : XtraUserControl
         _searchIconPanel.BackColor = p.Surface;
         _searchIconPanel.Invalidate();
         _searchEdit.Parent!.BackColor = p.Surface;
-        _searchEdit.Properties.Appearance.BackColor = p.Surface;
-        _searchEdit.Properties.Appearance.ForeColor = p.TextPrimary;
-        _searchEdit.Properties.Appearance.Font = ThemeTypography.Body;
-        _searchEdit.Properties.Appearance.Options.UseBackColor = true;
-        _searchEdit.Properties.Appearance.Options.UseForeColor = true;
-        _searchEdit.Properties.Appearance.Options.UseFont = true;
-        _searchEdit.Properties.BorderStyle = BorderStyles.NoBorder;
+        _searchEdit.BackColor = p.Surface;
+        _searchEdit.ForeColor = p.TextPrimary;
+        _searchEdit.Font = ThemeTypography.Body;
 
         _filterContainer.BackColor = p.SurfaceSubtle;
         _filterContainer.Invalidate();
