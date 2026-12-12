@@ -264,9 +264,8 @@ public sealed class AuthForm : XtraForm
             Dock = DockStyle.Fill
         };
         _rememberMeCheck.Properties.Appearance.Font = ThemeTypography.Body;
-        _rememberMeCheck.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
         _rememberMeCheck.Properties.Appearance.Options.UseFont = true;
-        _rememberMeCheck.Properties.Appearance.Options.UseForeColor = true;
+        DesignSystem.StyleCheckEdit(_rememberMeCheck);
         optionsRow.Controls.Add(_rememberMeCheck);
 
         // KVKK ve Kullanım Koşulları onayı (sadece Kayıt Ol sekmesinde zorunlu)
@@ -285,9 +284,8 @@ public sealed class AuthForm : XtraForm
             Dock = DockStyle.Fill
         };
         _kvkkCheck.Properties.Appearance.Font = ThemeTypography.Caption;
-        _kvkkCheck.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
         _kvkkCheck.Properties.Appearance.Options.UseFont = true;
-        _kvkkCheck.Properties.Appearance.Options.UseForeColor = true;
+        DesignSystem.StyleCheckEdit(_kvkkCheck);
         _kvkkCheck.CheckedChanged += (_, _) => UpdateSubmitEnabledState();
 
         var kvkkDetailLink = new LabelControl

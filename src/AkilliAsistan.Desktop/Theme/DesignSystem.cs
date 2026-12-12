@@ -82,7 +82,23 @@ public static class DesignSystem
         button.AppearancePressed.Options.UseBackColor = true;
         button.AppearancePressed.Options.UseForeColor = true;
 
+        button.AppearanceDisabled.BackColor = ThemePalette.Border;
+        button.AppearanceDisabled.ForeColor = ThemePalette.TextMuted;
+        button.AppearanceDisabled.Options.UseBackColor = true;
+        button.AppearanceDisabled.Options.UseForeColor = true;
+
         ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, drawBorder: false);
+    }
+
+    public static void StyleCheckEdit(CheckEdit check)
+    {
+        var p = ThemePalette.Current;
+        check.Properties.CheckBoxOptions.Style = CheckBoxStyle.Custom;
+        check.Properties.ImageOptions.SvgImageChecked = SvgIcons.Get("check-on", p.Primary);
+        check.Properties.ImageOptions.SvgImageUnchecked = SvgIcons.Get("check-off", p.Border);
+        check.Properties.ImageOptions.SvgImageSize = new Size(17, 17);
+        check.Properties.Appearance.ForeColor = p.TextPrimary;
+        check.Properties.Appearance.Options.UseForeColor = true;
     }
 
     public static void StyleSecondaryButton(SimpleButton button)

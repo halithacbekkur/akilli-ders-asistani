@@ -106,9 +106,8 @@ public sealed class AssignmentEditDialog : XtraForm
             Visible = existing is not null
         };
         _completedCheck.Properties.Appearance.Font = ThemeTypography.Body;
-        _completedCheck.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
         _completedCheck.Properties.Appearance.Options.UseFont = true;
-        _completedCheck.Properties.Appearance.Options.UseForeColor = true;
+        DesignSystem.StyleCheckEdit(_completedCheck);
 
         _errorLabel = new LabelControl { Dock = DockStyle.Top, AutoSizeMode = LabelAutoSizeMode.Vertical, Visible = false };
         _errorLabel.Appearance.Font = ThemeTypography.Caption;

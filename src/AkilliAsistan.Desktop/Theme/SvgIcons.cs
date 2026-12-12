@@ -132,6 +132,17 @@ public static class SvgIcons
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
             </svg>
+            """,
+        ["check-on"] = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+              <rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="{COLOR}"/>
+              <path d="M5.5 10.2l3 3 6-6.2" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            """,
+        ["check-off"] = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+              <rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="none" stroke="{COLOR}" stroke-width="1.6"/>
+            </svg>
             """
     };
 

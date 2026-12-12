@@ -148,9 +148,8 @@ public sealed class ScheduleSlotEditDialog : XtraForm
             Height = 24
         };
         _customReminderCheck.Properties.Appearance.Font = ThemeTypography.Body;
-        _customReminderCheck.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
         _customReminderCheck.Properties.Appearance.Options.UseFont = true;
-        _customReminderCheck.Properties.Appearance.Options.UseForeColor = true;
+        DesignSystem.StyleCheckEdit(_customReminderCheck);
 
         _reminderSpin = new SpinEdit { Dock = DockStyle.Top };
         _reminderSpin.Properties.MinValue = 0;
