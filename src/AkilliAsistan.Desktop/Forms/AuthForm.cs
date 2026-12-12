@@ -32,6 +32,9 @@ public sealed class AuthForm : XtraForm
     private readonly TextEdit _emailEdit;
     private readonly ButtonEdit _passwordEdit;
     private readonly EditorButton _eyeButton;
+    private readonly LabelControl _passwordHintLabel;
+    private readonly Panel _confirmPasswordGroup;
+    private readonly TextEdit _confirmPasswordEdit;
     private readonly LabelControl _capsLockLabel;
     private readonly CheckEdit _rememberMeCheck;
 
@@ -53,7 +56,7 @@ public sealed class AuthForm : XtraForm
         MaximizeBox = false;
         MinimizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(860, 540);
+        ClientSize = new Size(860, 585);
         _appIcon = DesignSystem.CreateAppIcon();
         Icon = _appIcon;
         DesignSystem.StyleForm(this);
@@ -155,12 +158,12 @@ public sealed class AuthForm : XtraForm
         };
 
         (_fullNameGroup, _fullNameEdit) = CreateTextField("Ad Soyad", "Örn. Halit Hacbekkur");
-        var (emailGroup, emailEdit) = CreateTextField("E-posta Adresi", "ornek@firat.edu.tr");
+        var (emailGroup, emailEdit) = CreateTextField("E-posta Adresi", "ogrenci@eposta.com");
         _emailEdit = emailEdit;
 
         // Şifre alanı + göz ikonu ile göster/gizle
         _passwordEdit = new ButtonEdit { Dock = DockStyle.Top };
-        _passwordEdit.Properties.NullValuePrompt = "En az 8 karakter";
+        _passwordEdit.Properties.NullValuePrompt = "••••••••";
         _passwordEdit.Properties.NullValuePromptShowForEmptyValue = true;
         _passwordEdit.Properties.UseSystemPasswordChar = true;
         _passwordEdit.Properties.Buttons.Clear();
@@ -175,6 +178,27 @@ public sealed class AuthForm : XtraForm
         DesignSystem.StyleInput(_passwordEdit);
 
         var passwordGroup = WrapField("Şifre", _passwordEdit);
+        passwordGroup.Height = 60;
+        passwordGroup.Padding = new Padding(0, 0, 0, 2);
+
+        _passwordHintLabel = new LabelControl
+        {
+            Dock = DockStyle.Top,
+            Text = "En az 8 karakter kullanın.",
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Height = 20
+        };
+        _passwordHintLabel.Appearance.Font = ThemeTypography.Caption;
+        _passwordHintLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
+        _passwordHintLabel.Appearance.Options.UseFont = true;
+        _passwordHintLabel.Appearance.Options.UseForeColor = true;
+
+        _confirmPasswordEdit = new TextEdit { Dock = DockStyle.Top };
+        _confirmPasswordEdit.Properties.NullValuePrompt = "••••••••";
+        _confirmPasswordEdit.Properties.NullValuePromptShowForEmptyValue = true;
+        _confirmPasswordEdit.Properties.UseSystemPasswordChar = true;
+        DesignSystem.StyleInput(_confirmPasswordEdit);
+        _confirmPasswordGroup = WrapField("Şifre (Tekrar)", _confirmPasswordEdit);
 
         _capsLockLabel = new LabelControl
         {
@@ -234,6 +258,8 @@ public sealed class AuthForm : XtraForm
         fieldsPanel.Controls.Add(_errorLabel);
         fieldsPanel.Controls.Add(optionsRow);
         fieldsPanel.Controls.Add(_capsLockLabel);
+        fieldsPanel.Controls.Add(_confirmPasswordGroup);
+        fieldsPanel.Controls.Add(_passwordHintLabel);
         fieldsPanel.Controls.Add(passwordGroup);
         fieldsPanel.Controls.Add(emailGroup);
         fieldsPanel.Controls.Add(_fullNameGroup);
@@ -260,6 +286,7 @@ public sealed class AuthForm : XtraForm
     {
         _passwordVisible = !_passwordVisible;
         _passwordEdit.Properties.UseSystemPasswordChar = !_passwordVisible;
+        _confirmPasswordEdit.Properties.UseSystemPasswordChar = !_passwordVisible;
         _eyeButton.ImageOptions.SvgImage = SvgIcons.Get(_passwordVisible ? "eye-off" : "eye", ThemePalette.TextSecondary);
     }
 
@@ -274,6 +301,8 @@ public sealed class AuthForm : XtraForm
         _errorLabel.Visible = false;
 
         _fullNameGroup.Visible = registerMode;
+        _confirmPasswordGroup.Visible = registerMode;
+        _passwordHintLabel.Visible = registerMode;
 
         _loginTabLabel.Appearance.Font = registerMode ? ThemeTypography.Body : ThemeTypography.BodyStrong;
         _loginTabLabel.Appearance.ForeColor = registerMode ? ThemePalette.TextSecondary : ThemePalette.Primary;
@@ -332,6 +361,13 @@ public sealed class AuthForm : XtraForm
             UserProfileDto profile;
             if (_isRegisterMode)
             {
+                if (!string.Equals(_passwordEdit.Text, _confirmPasswordEdit.Text, StringComparison.Ordinal))
+                {
+                    ShowError("Girdiğiniz şifreler eşleşmiyor.");
+                    _confirmPasswordEdit.Focus();
+                    return;
+                }
+
                 profile = await _authService.RegisterAsync(new RegisterRequest(
                     _fullNameEdit.Text,
                     _emailEdit.Text,
@@ -487,11 +523,17 @@ public sealed class AuthForm : XtraForm
         using var bFill = new SolidBrush(p.SidebarHover);
         g.FillPath(bFill, bPath);
 
+        var lockSvg = SvgIcons.Get("lock", p.SidebarMuted);
+        using (var lockBmp = SvgBitmap.Create(lockSvg).Render(new Size(15, 15), null))
+        {
+            g.DrawImage(lockBmp, x + 12, panel.Height - 55, 15, 15);
+        }
+
         TextRenderer.DrawText(
             g,
             "TLS ile şifreli bağlantı",
             ThemeTypography.Caption,
-            new Rectangle(x + 12, panel.Height - 66, panel.Width - 80, 38),
+            new Rectangle(x + 34, panel.Height - 66, panel.Width - 102, 38),
             p.SidebarMuted,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
     }
