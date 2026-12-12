@@ -20,6 +20,7 @@ public sealed class DailyTimelineControl : Control
     private IReadOnlyList<TimelineLessonItem> _items = Array.Empty<TimelineLessonItem>();
     private string _calloutTitle = "Bugün için kalan ders bulunmuyor.";
     private string _calloutSubtitle = "Programını Haftalık Program sekmesinden düzenleyebilirsin.";
+    private bool _showQuickAttendanceAction;
     private Rectangle _linkRect;
     private Rectangle _quickAttendanceBtnRect;
     private readonly List<(Rectangle Rect, TimelineLessonItem Item)> _pendingTargets = new();
@@ -51,11 +52,12 @@ public sealed class DailyTimelineControl : Control
 
     private void OnThemeChanged(object? sender, EventArgs e) => Invalidate();
 
-    public void SetData(IReadOnlyList<TimelineLessonItem> items, string calloutTitle, string calloutSubtitle)
+    public void SetData(IReadOnlyList<TimelineLessonItem> items, string calloutTitle, string calloutSubtitle, bool showQuickAttendanceAction = false)
     {
         _items = items;
         _calloutTitle = calloutTitle;
         _calloutSubtitle = calloutSubtitle;
+        _showQuickAttendanceAction = showQuickAttendanceAction;
         Invalidate();
     }
 
@@ -129,7 +131,7 @@ public sealed class DailyTimelineControl : Control
 
         string linkText = "Tüm Program →";
         var linkSize = TextRenderer.MeasureText(linkText, ThemeTypography.Caption);
-        _linkRect = new Rectangle(Width - pad - linkSize.Width - 6, pad + 3, linkSize.Width + 6, 24);
+        _linkRect = new Rectangle(Width - pad - linkSize.Width - 16, pad + 3, linkSize.Width + 16, 24);
         TextRenderer.DrawText(
             g,
             linkText,
@@ -156,23 +158,32 @@ public sealed class DailyTimelineControl : Control
             g.DrawImage(clockBmp, pad + 14, calloutY + (calloutHeight - 18) / 2, 18, 18);
         }
 
-        int btnW = 104;
-        int btnH = 28;
-        _quickAttendanceBtnRect = new Rectangle(Width - pad - btnW - 12, calloutY + (calloutHeight - btnH) / 2, btnW, btnH);
-        using (var btnPath = ModernCardPanel.CreateRoundedPath(_quickAttendanceBtnRect, 6f))
-        using (var btnFill = new SolidBrush(p.Primary))
+        int calloutTextW;
+        if (_showQuickAttendanceAction)
         {
-            g.FillPath(btnFill, btnPath);
-        }
-        TextRenderer.DrawText(
-            g,
-            "Yoklama İşle",
-            ThemeTypography.Caption,
-            _quickAttendanceBtnRect,
-            p.PrimaryTextOnAccent,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            int btnW = 104;
+            int btnH = 28;
+            _quickAttendanceBtnRect = new Rectangle(Width - pad - btnW - 12, calloutY + (calloutHeight - btnH) / 2, btnW, btnH);
+            using (var btnPath = ModernCardPanel.CreateRoundedPath(_quickAttendanceBtnRect, 6f))
+            using (var btnFill = new SolidBrush(p.Primary))
+            {
+                g.FillPath(btnFill, btnPath);
+            }
+            TextRenderer.DrawText(
+                g,
+                "Yoklama İşle",
+                ThemeTypography.Caption,
+                _quickAttendanceBtnRect,
+                p.PrimaryTextOnAccent,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-        int calloutTextW = Math.Max(80, _quickAttendanceBtnRect.X - (pad + 44) - 10);
+            calloutTextW = Math.Max(80, _quickAttendanceBtnRect.X - (pad + 44) - 10);
+        }
+        else
+        {
+            _quickAttendanceBtnRect = Rectangle.Empty;
+            calloutTextW = Math.Max(80, Width - pad * 2 - 56);
+        }
         TextRenderer.DrawText(
             g,
             _calloutTitle,

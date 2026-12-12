@@ -127,8 +127,8 @@ public sealed class DashboardView : XtraUserControl
             Padding = Padding.Empty
         };
         _leftColumn.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        _leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 64f));
-        _leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 36f));
+        _leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 60f));
+        _leftColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 40f));
 
         _timelineControl = new DailyTimelineControl
         {
@@ -158,8 +158,8 @@ public sealed class DashboardView : XtraUserControl
             Padding = Padding.Empty
         };
         _rightColumn.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 62f));
-        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 38f));
+        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 60f));
+        _rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 40f));
 
         _absenceRiskCard = new AbsenceRiskCardControl
         {
@@ -263,14 +263,19 @@ public sealed class DashboardView : XtraUserControl
         }).ToList();
 
         var nextSlot = summary.TodaySlots.FirstOrDefault(s => s.StartTime > nowTime);
+        bool hasPendingAttendance = summary.PendingAttendances.Count > 0;
         string calloutTitle = nextSlot is not null
             ? $"Sonraki dersine {Math.Max(1, (int)Math.Ceiling((nextSlot.StartTime - nowTime).TotalMinutes))} dakika kaldı."
-            : "Bugün için kalan ders bulunmuyor.";
+            : (hasPendingAttendance
+                ? $"Bugün kalan ders yok · {summary.PendingAttendances.Count} bekleyen yoklama var."
+                : "Bugün için kalan ders bulunmuyor.");
         string calloutSub = nextSlot is not null
-            ? $"{nextSlot.CourseName} • {nextSlot.Classroom ?? "Derslik"} ({nextSlot.StartTime:HH\\:mm})"
-            : "Tüm ders oturumları tamamlandı.";
+            ? $"{nextSlot.CourseName} · {nextSlot.Classroom ?? "Derslik"} ({nextSlot.StartTime:HH\\:mm})"
+            : (hasPendingAttendance
+                ? "Yoklama kaydı girilmemiş oturumlarını tek tıkla tamamlayabilirsin."
+                : "Tüm ders oturumları tamamlandı.");
 
-        _timelineControl.SetData(timelineItems, calloutTitle, calloutSub);
+        _timelineControl.SetData(timelineItems, calloutTitle, calloutSub, showQuickAttendanceAction: nextSlot is not null || hasPendingAttendance);
         BindWeeklyStrip(now, weeklySlots.GroupBy(s => s.DayOfWeek).ToDictionary(g => g.Key, g => g.Count()));
 
         var riskItems = courses

@@ -101,7 +101,7 @@ public sealed class AbsenceRiskCardControl : Control
 
         string linkText = "Detaylar →";
         var linkSize = TextRenderer.MeasureText(linkText, ThemeTypography.Caption);
-        _linkRect = new Rectangle(Width - pad - linkSize.Width - 6, pad + 3, linkSize.Width + 6, 24);
+        _linkRect = new Rectangle(Width - pad - linkSize.Width - 16, pad + 3, linkSize.Width + 16, 24);
         TextRenderer.DrawText(
             g,
             linkText,
@@ -176,10 +176,11 @@ public sealed class AbsenceRiskCardControl : Control
 
             int gap = 4;
             float segW = Math.Max(6f, (barTotalW - gap * (totalSegments - 1)) / (float)totalSegments);
+            bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
             Color fillColor = item.RiskLevel switch
             {
-                AbsenceRiskLevel.Exceeded or AbsenceRiskLevel.Critical => p.CriticalFore,
-                AbsenceRiskLevel.Warning => p.WarningFore,
+                AbsenceRiskLevel.Exceeded or AbsenceRiskLevel.Critical => isDark ? Color.FromArgb(239, 68, 68) : p.CriticalFore,
+                AbsenceRiskLevel.Warning => isDark ? Color.FromArgb(245, 158, 11) : p.WarningFore,
                 _ => p.Primary
             };
 

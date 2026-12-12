@@ -113,7 +113,7 @@ public sealed class CompactListCardControl : Control
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         var linkSize = TextRenderer.MeasureText(_linkText, ThemeTypography.Caption);
-        _linkRect = new Rectangle(Width - pad - linkSize.Width - 6, pad + 3, linkSize.Width + 6, 24);
+        _linkRect = new Rectangle(Width - pad - linkSize.Width - 16, pad + 3, linkSize.Width + 16, 24);
         TextRenderer.DrawText(
             g,
             _linkText,
