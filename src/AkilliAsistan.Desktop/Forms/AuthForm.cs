@@ -23,6 +23,7 @@ public sealed class AuthForm : XtraForm
 
     private readonly Panel _brandPanel;
     private readonly Panel _rightPanel;
+    private readonly Panel _formContentPanel;
     private readonly Panel _tabHeaderPanel;
     private readonly SimpleButton _themeToggleButton;
     private readonly LabelControl _loginTabLabel;
@@ -66,10 +67,11 @@ public sealed class AuthForm : XtraForm
         _session = session;
 
         Text = "Akıllı Asistan — Oturum Aç";
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MaximizeBox = true;
         MinimizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(860, 640);
         ClientSize = new Size(860, 640);
         _appIcon = DesignSystem.CreateAppIcon();
         Icon = _appIcon;
@@ -84,13 +86,19 @@ public sealed class AuthForm : XtraForm
             Padding = new Padding(28)
         };
         _brandPanel.Paint += BrandPanel_Paint;
+        _brandPanel.Resize += (_, _) => _brandPanel.Invalidate();
 
-        // Sağ form alanı
+        // Sağ form alanı (tam ekranda formu ortalayan taşıyıcı)
         _rightPanel = new Panel
         {
             Dock = DockStyle.Fill,
-            BackColor = ThemePalette.Surface,
-            Padding = new Padding(42, 30, 42, 28)
+            BackColor = ThemePalette.Surface
+        };
+        _rightPanel.Resize += (_, _) => LayoutRightFormContent();
+
+        _formContentPanel = new Panel
+        {
+            BackColor = ThemePalette.Surface
         };
 
         // Alt çizgili sade sekme çubuğu + sağ üstte canlı tema değiştirici
@@ -379,17 +387,55 @@ public sealed class AuthForm : XtraForm
         _fieldsPanel.Controls.Add(_fullNameGroup);
         _fieldsPanel.Controls.Add(_submitButton);
 
-        _rightPanel.Controls.Add(_fieldsPanel);
-        _rightPanel.Controls.Add(_headingPanel);
-        _rightPanel.Controls.Add(_tabHeaderPanel);
+        _formContentPanel.Controls.Add(_fieldsPanel);
+        _formContentPanel.Controls.Add(_headingPanel);
+        _formContentPanel.Controls.Add(_tabHeaderPanel);
+
+        _rightPanel.Controls.Add(_formContentPanel);
 
         Controls.Add(_rightPanel);
         Controls.Add(_brandPanel);
 
+        Resize += (_, _) => UpdateResponsiveLayout();
+        Shown += (_, _) => UpdateResponsiveLayout();
+
         AcceptButton = _submitButton;
         SetMode(registerMode: false);
         ApplyTheme();
+        UpdateResponsiveLayout();
         ThemePalette.ThemeChanged += OnThemeChanged;
+    }
+
+    private void UpdateResponsiveLayout()
+    {
+        int targetBrandWidth = ClientSize.Width > 1000
+            ? Math.Min(400, (int)(ClientSize.Width * 0.34))
+            : 316;
+        if (_brandPanel.Width != targetBrandWidth)
+        {
+            _brandPanel.Width = targetBrandWidth;
+        }
+
+        LayoutRightFormContent();
+    }
+
+    private void LayoutRightFormContent()
+    {
+        int availW = _rightPanel.ClientSize.Width;
+        int availH = _rightPanel.ClientSize.Height;
+        if (availW <= 0 || availH <= 0)
+        {
+            return;
+        }
+
+        int contentWidth = Math.Min(460, Math.Max(320, availW - 84));
+        int contentHeight = Math.Min(582, Math.Max(520, availH - 58));
+        int left = Math.Max(24, (availW - contentWidth) / 2);
+        int top = Math.Max(24, (availH - contentHeight) / 2);
+
+        _formContentPanel.SetBounds(left, top, contentWidth, contentHeight);
+        _tabHeaderPanel.Invalidate();
+        _strengthPanel.Invalidate();
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
@@ -409,6 +455,7 @@ public sealed class AuthForm : XtraForm
         _brandPanel.Invalidate();
 
         _rightPanel.BackColor = p.Surface;
+        _formContentPanel.BackColor = p.Surface;
         _tabHeaderPanel.BackColor = p.Surface;
         _themeToggleButton.Parent!.BackColor = p.Surface;
         _headingPanel.BackColor = p.Surface;
@@ -738,7 +785,7 @@ public sealed class AuthForm : XtraForm
         var p = ThemePalette.Current;
 
         int x = 28;
-        int y = 36;
+        int y = panel.Height > 700 ? Math.Max(64, (panel.Height - 420) / 2) : 36;
 
         var capSvg = SvgIcons.Get("grad-cap", Color.White);
         using (var bmp = SvgBitmap.Create(capSvg).Render(new Size(40, 40), null))
