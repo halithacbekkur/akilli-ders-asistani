@@ -31,6 +31,8 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly IAiScheduleParser? _scheduleParser;
 
     private readonly Panel _topBar;
+    private readonly Panel _contextBadgePanel;
+    private readonly Panel _tabContainer;
     private readonly SimpleButton _advisorTabBtn;
     private readonly SimpleButton _importerTabBtn;
     private readonly SimpleButton _newChatBtn;
@@ -41,6 +43,8 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly Panel _chatInputDock;
     private readonly FlowLayoutPanel _quickPromptRow;
     private readonly SimpleButton[] _quickButtons = new SimpleButton[3];
+    private readonly Panel _composerBox;
+    private readonly SimpleButton _attachBtn;
     private readonly TextEdit _promptEdit;
     private readonly SimpleButton _sendBtn;
 
@@ -50,9 +54,15 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly LabelControl _ctxDeadlineValue;
     private readonly LabelControl _ctxNextLessonValue;
     private readonly LabelControl _ctxEngineValue;
+    private readonly Panel _statusDotPanel;
     private readonly LabelControl _quickActionTitle;
     private readonly SimpleButton _goImportBtn;
     private readonly SimpleButton _analyzeRiskBtn;
+    private readonly LabelControl _recentTitleLabel;
+    private readonly Panel _recentListHost;
+    private readonly List<SavedChatThread> _recentThreads = new();
+    private bool _composerFocused;
+    private string? _lastUserPrompt;
 
     private readonly Panel _importerViewPanel;
     private readonly SimpleButton _pickImageBtn;
@@ -89,7 +99,7 @@ public sealed class AiAssistantView : XtraUserControl
         Dock = DockStyle.Fill;
         Padding = new Padding(ThemeSpacing.OuterMargin, 8, ThemeSpacing.OuterMargin, ThemeSpacing.OuterMargin);
 
-        // Üst sekme ve eylem çubuğu
+        // Üst sekme ve eylem çubuğu (Stitch düzeni)
         _topBar = new Panel
         {
             Dock = DockStyle.Top,
@@ -97,40 +107,91 @@ public sealed class AiAssistantView : XtraUserControl
             Padding = new Padding(0, 0, 0, ThemeSpacing.ItemGap)
         };
 
-        var leftSwitch = new FlowLayoutPanel
+        _contextBadgePanel = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 360,
+            Width = 128,
+            Height = 28,
+            Margin = Padding.Empty
+        };
+        _contextBadgePanel.Paint += (_, e) =>
+        {
+            var g = e.Graphics;
+            var p = ThemePalette.Current;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(p.PageBackground);
+            var rect = new RectangleF(0, 3, 122, 26);
+            using var path = ModernCardPanel.CreateRoundedPath(rect, 13f);
+            using var fill = new SolidBrush(p.PrimarySoft);
+            using var border = new Pen(p.CalloutBorder, 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(border, path);
+
+            var svg = SvgIcons.Get("ai-import", p.Primary);
+            using (var bmp = SvgBitmap.Create(svg).Render(new Size(13, 13), null))
+            {
+                g.DrawImage(bmp, 10, 9, 13, 13);
+            }
+
+            TextRenderer.DrawText(
+                g,
+                "Bağlam Aktif",
+                ThemeTypography.Caption,
+                new Rectangle(26, 3, 92, 26),
+                p.Primary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        };
+
+        var rightBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
             Padding = Padding.Empty
         };
 
-        _advisorTabBtn = new SimpleButton { Text = "Akademik Danışman", Width = 160, Margin = new Padding(0, 0, 6, 0), AllowFocus = false };
-        _advisorTabBtn.Click += (_, _) => SetViewMode(importerMode: false);
-
-        _importerTabBtn = new SimpleButton { Text = "Ders Programı Aktar", Width = 166, AllowFocus = false };
-        _importerTabBtn.Click += (_, _) => SetViewMode(importerMode: true);
-
-        leftSwitch.Controls.Add(_advisorTabBtn);
-        leftSwitch.Controls.Add(_importerTabBtn);
-
-        var rightActions = new FlowLayoutPanel
+        _tabContainer = new Panel
         {
-            Dock = DockStyle.Right,
-            Width = 140,
-            FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false,
-            Padding = Padding.Empty
+            Width = 314,
+            Height = 34,
+            Padding = new Padding(3),
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        _tabContainer.Paint += (_, e) =>
+        {
+            var g = e.Graphics;
+            var p = ThemePalette.Current;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new RectangleF(0.5f, 0.5f, _tabContainer.Width - 1f, _tabContainer.Height - 1f);
+            using var path = ModernCardPanel.CreateRoundedPath(rect, 7f);
+            using var fill = new SolidBrush(p.SurfaceSubtle);
+            using var border = new Pen(p.Border, 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(border, path);
         };
 
-        _newChatBtn = new SimpleButton { Text = "Yeni Sohbet", Width = 124, Margin = Padding.Empty, AllowFocus = false };
+        _advisorTabBtn = new SimpleButton { Text = "Akademik Danışman", Dock = DockStyle.Left, Width = 152, AllowFocus = false };
+        _advisorTabBtn.Click += (_, _) => SetViewMode(importerMode: false);
+
+        _importerTabBtn = new SimpleButton { Text = "Ders Programı Aktar", Dock = DockStyle.Fill, AllowFocus = false };
+        _importerTabBtn.Click += (_, _) => SetViewMode(importerMode: true);
+
+        _tabContainer.Controls.Add(_importerTabBtn);
+        _tabContainer.Controls.Add(_advisorTabBtn);
+
+        _newChatBtn = new SimpleButton { Text = "Yeni Sohbet", Width = 126, Height = 34, Margin = Padding.Empty, AllowFocus = false };
+        _newChatBtn.ImageOptions.SvgImageSize = new Size(15, 15);
+        _newChatBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+        _newChatBtn.ImageOptions.ImageToTextIndent = 6;
         _newChatBtn.Click += (_, _) => ResetChat();
 
-        rightActions.Controls.Add(_newChatBtn);
+        rightBar.Controls.Add(_tabContainer);
+        rightBar.Controls.Add(_newChatBtn);
 
-        _topBar.Controls.Add(rightActions);
-        _topBar.Controls.Add(leftSwitch);
+        _topBar.Controls.Add(rightBar);
+        _topBar.Controls.Add(_contextBadgePanel);
 
         // 1) AKADEMİK DANIŞMAN GÖRÜNÜMÜ (2 sütun: %67 Sohbet + %33 Bağlam)
         _advisorViewPanel = new Panel { Dock = DockStyle.Fill };
@@ -177,8 +238,8 @@ public sealed class AiAssistantView : XtraUserControl
         _chatInputDock = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 98,
-            Padding = new Padding(14, 10, 14, 12)
+            Height = 108,
+            Padding = new Padding(16, 12, 16, 14)
         };
         _chatInputDock.Paint += (_, e) =>
         {
@@ -198,9 +259,10 @@ public sealed class AiAssistantView : XtraUserControl
         string[] prompts =
         {
             "Bu hafta en riskli derslerim hangileri?",
-            "Yaklaşan sınav ve ödev yoğunluğumu özetle",
+            "Sınav ve ödev yoğunluğumu özetle",
             "Hafta sonu çalışma planı hazırla"
         };
+        int[] promptWidths = { 232, 212, 198 };
         for (int i = 0; i < 3; i++)
         {
             string q = prompts[i];
@@ -208,8 +270,8 @@ public sealed class AiAssistantView : XtraUserControl
             {
                 Text = q,
                 Height = 26,
-                Width = 228,
-                Margin = new Padding(0, 0, 6, 0),
+                Width = promptWidths[i],
+                Margin = new Padding(0, 0, 8, 0),
                 AllowFocus = false
             };
             btn.Click += async (_, _) => await SendPromptAsync(q);
@@ -217,17 +279,47 @@ public sealed class AiAssistantView : XtraUserControl
             _quickPromptRow.Controls.Add(btn);
         }
 
-        var promptInputRow = new Panel
+        _composerBox = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(0, 4, 0, 0)
+            Padding = new Padding(6, 5, 6, 5)
         };
+        _composerBox.Paint += (_, e) =>
+        {
+            var g = e.Graphics;
+            var p = ThemePalette.Current;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new RectangleF(0.5f, 0.5f, _composerBox.Width - 1f, _composerBox.Height - 1f);
+            using var path = ModernCardPanel.CreateRoundedPath(rect, 8f);
+            using var fill = new SolidBrush(p.Surface);
+            using var border = new Pen(_composerFocused ? p.Primary : p.Border, _composerFocused ? 1.4f : 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(border, path);
+        };
+
+        _attachBtn = new SimpleButton
+        {
+            Text = string.Empty,
+            Dock = DockStyle.Left,
+            Width = 34,
+            ToolTip = "Ders programı görseli ekle",
+            AllowFocus = false
+        };
+        _attachBtn.ImageOptions.SvgImageSize = new Size(17, 17);
+        _attachBtn.ImageOptions.Location = ImageLocation.MiddleCenter;
+        _attachBtn.Click += (_, _) =>
+        {
+            SetViewMode(importerMode: true);
+            PickScheduleImage();
+        };
+
+        var attachGap = new Panel { Dock = DockStyle.Left, Width = 6 };
 
         _sendBtn = new SimpleButton
         {
             Text = "Gönder",
             Dock = DockStyle.Right,
-            Width = 104,
+            Width = 100,
             AllowFocus = false
         };
         _sendBtn.ImageOptions.SvgImageSize = new Size(15, 15);
@@ -237,9 +329,13 @@ public sealed class AiAssistantView : XtraUserControl
 
         var inputSpacer = new Panel { Dock = DockStyle.Right, Width = 8 };
 
+        var editHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(2, 6, 2, 0) };
         _promptEdit = new TextEdit { Dock = DockStyle.Fill };
+        _promptEdit.Properties.BorderStyle = BorderStyles.NoBorder;
         _promptEdit.Properties.NullValuePrompt = "Ders programın, devamsızlığın veya sınavların hakkında soru sor...";
         _promptEdit.Properties.NullValuePromptShowForEmptyValue = true;
+        _promptEdit.Enter += (_, _) => { _composerFocused = true; _composerBox.Invalidate(); };
+        _promptEdit.Leave += (_, _) => { _composerFocused = false; _composerBox.Invalidate(); };
         _promptEdit.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -248,28 +344,32 @@ public sealed class AiAssistantView : XtraUserControl
                 await SendPromptAsync();
             }
         };
+        editHost.Controls.Add(_promptEdit);
 
-        promptInputRow.Controls.Add(_promptEdit);
-        promptInputRow.Controls.Add(inputSpacer);
-        promptInputRow.Controls.Add(_sendBtn);
+        _composerBox.Controls.Add(editHost);
+        _composerBox.Controls.Add(attachGap);
+        _composerBox.Controls.Add(_attachBtn);
+        _composerBox.Controls.Add(inputSpacer);
+        _composerBox.Controls.Add(_sendBtn);
 
-        _chatInputDock.Controls.Add(promptInputRow);
+        _chatInputDock.Controls.Add(_composerBox);
         _chatInputDock.Controls.Add(_quickPromptRow);
 
         chatCard.Controls.Add(_chatScrollPanel);
         chatCard.Controls.Add(_chatInputDock);
 
-        // Sağ Bağlam Sütunu
+        // Sağ Bağlam Sütunu (3 kart: Bağlam + Hızlı İşlemler + Son Sohbetler)
         var rightCol = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 2,
+            RowCount = 3,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
         rightCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 224f));
+        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 214f));
+        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 146f));
         rightCol.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         var contextCard = new ModernCardPanel
@@ -280,15 +380,29 @@ public sealed class AiAssistantView : XtraUserControl
         var ctxBody = new Panel { Dock = DockStyle.Fill };
 
         _ctxTitleLabel = CreateHeaderLabel("Bağlı Akademik Bağlam");
-        _ctxEngineValue = CreateContextRow(ctxBody, "Asistan Durumu", "Çevrimiçi");
+        var ctxDivider = new Panel { Dock = DockStyle.Top, Height = 1, Margin = Padding.Empty };
+        ctxDivider.Paint += (_, e) =>
+        {
+            using var pen = new Pen(ThemePalette.Border, 1f);
+            e.Graphics.DrawLine(pen, 0, 0, ctxDivider.Width, 0);
+        };
+        var ctxDividerGap = new Panel { Dock = DockStyle.Top, Height = 6 };
+
+        (_ctxEngineValue, _statusDotPanel) = CreateStatusContextRow(ctxBody, "Asistan Durumu", "Çevrimiçi");
         _ctxNextLessonValue = CreateContextRow(ctxBody, "Sıradaki Ders", "-");
         _ctxDeadlineValue = CreateContextRow(ctxBody, "En Yakın Teslim", "-");
         _ctxRiskValue = CreateContextRow(ctxBody, "Riskli Ders", "0 ders");
         _ctxRateValue = CreateContextRow(ctxBody, "Genel Devam Oranı", "%100");
+        ctxBody.Controls.Add(ctxDividerGap);
+        ctxBody.Controls.Add(ctxDivider);
         ctxBody.Controls.Add(_ctxTitleLabel);
         contextCard.Controls.Add(ctxBody);
 
-        var quickCard = new ModernCardPanel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        var quickCard = new ModernCardPanel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap)
+        };
         var quickBody = new Panel { Dock = DockStyle.Fill };
         _quickActionTitle = CreateHeaderLabel("Hızlı İşlemler");
 
@@ -299,9 +413,14 @@ public sealed class AiAssistantView : XtraUserControl
             Height = 36,
             AllowFocus = false
         };
+        _goImportBtn.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
+        _goImportBtn.Appearance.Options.UseTextOptions = true;
+        _goImportBtn.ImageOptions.SvgImageSize = new Size(16, 16);
+        _goImportBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+        _goImportBtn.ImageOptions.ImageToTextIndent = 8;
         _goImportBtn.Click += (_, _) => SetViewMode(importerMode: true);
 
-        var quickGap = new Panel { Dock = DockStyle.Top, Height = 10 };
+        var quickGap = new Panel { Dock = DockStyle.Top, Height = 8 };
 
         _analyzeRiskBtn = new SimpleButton
         {
@@ -310,6 +429,11 @@ public sealed class AiAssistantView : XtraUserControl
             Height = 36,
             AllowFocus = false
         };
+        _analyzeRiskBtn.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
+        _analyzeRiskBtn.Appearance.Options.UseTextOptions = true;
+        _analyzeRiskBtn.ImageOptions.SvgImageSize = new Size(16, 16);
+        _analyzeRiskBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+        _analyzeRiskBtn.ImageOptions.ImageToTextIndent = 8;
         _analyzeRiskBtn.Click += async (_, _) => await SendPromptAsync("En riskli derslerim hangileri ve ne yapmalıyım?");
 
         quickBody.Controls.Add(_analyzeRiskBtn);
@@ -318,8 +442,19 @@ public sealed class AiAssistantView : XtraUserControl
         quickBody.Controls.Add(_quickActionTitle);
         quickCard.Controls.Add(quickBody);
 
+        var recentCard = new ModernCardPanel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        var recentBody = new Panel { Dock = DockStyle.Fill };
+        _recentTitleLabel = CreateHeaderLabel("Son Sohbetler");
+        _recentListHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        recentBody.Controls.Add(_recentListHost);
+        recentBody.Controls.Add(_recentTitleLabel);
+        recentCard.Controls.Add(recentBody);
+
         rightCol.Controls.Add(contextCard, 0, 0);
         rightCol.Controls.Add(quickCard, 0, 1);
+        rightCol.Controls.Add(recentCard, 0, 2);
+
+        RebuildRecentChatsList();
 
         advisorGrid.Controls.Add(chatCard, 0, 0);
         advisorGrid.Controls.Add(rightCol, 1, 0);
@@ -486,12 +621,20 @@ public sealed class AiAssistantView : XtraUserControl
         _chatStack.BackColor = p.Surface;
         _chatInputDock.BackColor = p.SurfaceSubtle;
         _quickPromptRow.BackColor = p.SurfaceSubtle;
-        _promptEdit.Parent!.BackColor = p.SurfaceSubtle;
+        _composerBox.BackColor = p.Surface;
+        _composerBox.Invalidate();
+        _promptEdit.Parent!.BackColor = p.Surface;
+        _contextBadgePanel.Invalidate();
+        _tabContainer.Invalidate();
 
         _ctxTitleLabel.Parent!.BackColor = p.Surface;
         _ctxTitleLabel.Appearance.ForeColor = p.TextPrimary;
         _quickActionTitle.Parent!.BackColor = p.Surface;
         _quickActionTitle.Appearance.ForeColor = p.TextPrimary;
+        _recentTitleLabel.Parent!.BackColor = p.Surface;
+        _recentTitleLabel.Appearance.ForeColor = p.TextPrimary;
+        _recentListHost.BackColor = p.Surface;
+        _statusDotPanel.Invalidate();
 
         _selectedImageLabel.Parent!.BackColor = p.Surface;
         _selectedImageLabel.Appearance.ForeColor = _selectedImageBytes is null ? p.TextSecondary : p.Primary;
@@ -503,24 +646,54 @@ public sealed class AiAssistantView : XtraUserControl
             if (c is LabelControl lc) lc.Appearance.ForeColor = p.TextPrimary;
         }
 
-        DesignSystem.StyleInput(_promptEdit);
-        _promptEdit.Height = 36;
+        _promptEdit.Properties.Appearance.BackColor = p.Surface;
+        _promptEdit.Properties.Appearance.ForeColor = p.TextPrimary;
+        _promptEdit.Properties.Appearance.Font = ThemeTypography.Body;
+        _promptEdit.Properties.Appearance.Options.UseBackColor = true;
+        _promptEdit.Properties.Appearance.Options.UseForeColor = true;
+        _promptEdit.Properties.Appearance.Options.UseFont = true;
+        _promptEdit.Properties.BorderStyle = BorderStyles.NoBorder;
+
         DesignSystem.StyleInput(_scheduleMemo);
         _scheduleMemo.Height = 112;
 
         StyleModeTabs();
         DesignSystem.StyleSecondaryButton(_newChatBtn);
+        _newChatBtn.ImageOptions.SvgImage = SvgIcons.Get("comment-plus", p.TextPrimary);
+
+        DesignSystem.StyleSecondaryButton(_attachBtn);
+        _attachBtn.Appearance.BackColor = p.Surface;
+        _attachBtn.Appearance.BorderColor = p.Surface;
+        _attachBtn.Appearance.Options.UseBackColor = true;
+        _attachBtn.Appearance.Options.UseBorderColor = true;
+        _attachBtn.ImageOptions.SvgImage = SvgIcons.Get("attach", p.TextSecondary);
+
         DesignSystem.StylePrimaryButton(_sendBtn);
         _sendBtn.ImageOptions.SvgImage = SvgIcons.Get("send", p.PrimaryTextOnAccent);
 
         foreach (var qb in _quickButtons)
         {
             DesignSystem.StyleSecondaryButton(qb);
+            qb.Appearance.BackColor = p.Surface;
+            qb.Appearance.ForeColor = p.TextSecondary;
+            qb.Appearance.Font = ThemeTypography.Caption;
+            qb.Appearance.Options.UseBackColor = true;
+            qb.Appearance.Options.UseForeColor = true;
+            qb.Appearance.Options.UseFont = true;
             qb.Height = 26;
         }
 
         DesignSystem.StyleSecondaryButton(_goImportBtn);
+        _goImportBtn.Appearance.BackColor = p.SurfaceSubtle;
+        _goImportBtn.Appearance.Options.UseBackColor = true;
+        _goImportBtn.ImageOptions.SvgImage = SvgIcons.Get("scan", p.Primary);
+
         DesignSystem.StyleSecondaryButton(_analyzeRiskBtn);
+        _analyzeRiskBtn.Appearance.BackColor = p.SurfaceSubtle;
+        _analyzeRiskBtn.Appearance.Options.UseBackColor = true;
+        _analyzeRiskBtn.ImageOptions.SvgImage = SvgIcons.Get("chart", p.WarningFore);
+
+        StyleRecentChatButtons();
 
         DesignSystem.StyleSecondaryButton(_pickImageBtn);
         _pickImageBtn.ImageOptions.SvgImage = SvgIcons.Get("upload", p.TextPrimary);
@@ -547,10 +720,14 @@ public sealed class AiAssistantView : XtraUserControl
     private static void StyleTabButton(SimpleButton btn, bool active, ThemePaletteColors p)
     {
         DesignSystem.StyleSecondaryButton(btn);
-        btn.Appearance.BackColor = active ? p.PrimarySoft : p.Surface;
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        Color activeBg = isDark ? p.PrimarySoft : p.Surface;
+        btn.Appearance.BackColor = active ? activeBg : p.SurfaceSubtle;
+        btn.Appearance.BorderColor = active ? (isDark ? p.CalloutBorder : p.Border) : p.SurfaceSubtle;
         btn.Appearance.ForeColor = active ? p.Primary : p.TextSecondary;
-        btn.Appearance.Font = active ? ThemeTypography.BodyStrong : ThemeTypography.Body;
+        btn.Appearance.Font = ThemeTypography.Caption;
         btn.Appearance.Options.UseBackColor = true;
+        btn.Appearance.Options.UseBorderColor = true;
         btn.Appearance.Options.UseForeColor = true;
         btn.Appearance.Options.UseFont = true;
     }
@@ -593,9 +770,118 @@ public sealed class AiAssistantView : XtraUserControl
 
     private void ResetChat()
     {
+        ArchiveCurrentThreadIfNotEmpty();
         _history.Clear();
+        _lastUserPrompt = null;
         _chatStack.Controls.Clear();
         AddWelcomeBubble();
+        RebuildRecentChatsList();
+    }
+
+    private void ArchiveCurrentThreadIfNotEmpty()
+    {
+        if (_history.Count == 0)
+        {
+            return;
+        }
+
+        string firstUser = _history.FirstOrDefault(t => string.Equals(t.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content
+            ?? "Sohbet";
+        string title = firstUser.Length > 34 ? firstUser[..31].TrimEnd() + "..." : firstUser;
+        _recentThreads.RemoveAll(t => string.Equals(t.Title, title, StringComparison.OrdinalIgnoreCase));
+        _recentThreads.Insert(0, new SavedChatThread(title, _history.ToList()));
+        if (_recentThreads.Count > 5)
+        {
+            _recentThreads.RemoveAt(_recentThreads.Count - 1);
+        }
+    }
+
+    private void RebuildRecentChatsList()
+    {
+        _recentListHost.Controls.Clear();
+        var items = new List<(string Title, Action OnClick, bool Highlighted)>();
+
+        if (_recentThreads.Count > 0)
+        {
+            for (int i = 0; i < _recentThreads.Count; i++)
+            {
+                var thread = _recentThreads[i];
+                items.Add((thread.Title, () => RestoreThread(thread), i == 0));
+            }
+        }
+        else
+        {
+            items.Add(("Devamsızlık risk analizi", async () => await SendPromptAsync("Devamsızlık açısından en riskli derslerimi analiz et."), true));
+            items.Add(("Yaklaşan sınav ve ödev takvimi", async () => await SendPromptAsync("Yaklaşan sınav ve ödev takvimimi özetle."), false));
+        }
+
+        for (int i = items.Count - 1; i >= 0; i--)
+        {
+            var (title, action, highlighted) = items[i];
+            var btn = new SimpleButton
+            {
+                Text = title,
+                Dock = DockStyle.Top,
+                Height = 32,
+                Tag = highlighted,
+                AllowFocus = false
+            };
+            btn.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
+            btn.Appearance.Options.UseTextOptions = true;
+            btn.Click += (_, _) => action();
+
+            if (i < items.Count - 1)
+            {
+                _recentListHost.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 6, BackColor = Color.Transparent });
+            }
+
+            _recentListHost.Controls.Add(btn);
+        }
+
+        StyleRecentChatButtons();
+    }
+
+    private void StyleRecentChatButtons()
+    {
+        var p = ThemePalette.Current;
+        foreach (Control c in _recentListHost.Controls)
+        {
+            if (c is SimpleButton btn)
+            {
+                bool highlighted = btn.Tag is true;
+                DesignSystem.StyleSecondaryButton(btn);
+                btn.Appearance.BackColor = highlighted ? p.SurfaceSubtle : p.Surface;
+                btn.Appearance.BorderColor = highlighted ? p.Border : p.Surface;
+                btn.Appearance.ForeColor = highlighted ? p.TextPrimary : p.TextSecondary;
+                btn.Appearance.Font = ThemeTypography.Body;
+                btn.Appearance.Options.UseBackColor = true;
+                btn.Appearance.Options.UseBorderColor = true;
+                btn.Appearance.Options.UseForeColor = true;
+                btn.Appearance.Options.UseFont = true;
+            }
+        }
+    }
+
+    private void RestoreThread(SavedChatThread thread)
+    {
+        _history.Clear();
+        _chatStack.Controls.Clear();
+        string? prevUser = null;
+        foreach (var turn in thread.Turns)
+        {
+            _history.Add(turn);
+            bool isUser = string.Equals(turn.Role, "user", StringComparison.OrdinalIgnoreCase);
+            if (isUser)
+            {
+                prevUser = turn.Content;
+                AddChatCard(isUser: true, text: turn.Content, badge: null, promptForRegenerate: null);
+            }
+            else
+            {
+                AddChatCard(isUser: false, text: turn.Content, badge: "Kayıtlı sohbet", promptForRegenerate: prevUser);
+            }
+        }
+        _lastUserPrompt = prevUser;
     }
 
     private void AddWelcomeBubble()
@@ -603,7 +889,8 @@ public sealed class AiAssistantView : XtraUserControl
         AddChatCard(
             isUser: false,
             text: "Merhaba! Bana istediğin her konuda soru sorabilir, derslerin veya programın hakkında destek alabilir ya da 'Ders Programı Aktar' sekmesinden görsel/metinle programını otomatik yükleyebilirsin.",
-            badge: "Akıllı Asistan");
+            badge: "Canlı bağlam aktif",
+            promptForRegenerate: null);
     }
 
     private async Task SendPromptAsync(string? overridePrompt = null)
@@ -628,7 +915,8 @@ public sealed class AiAssistantView : XtraUserControl
         _sendBtn.Enabled = false;
         _sendBtn.Text = "Yanıtlanıyor...";
 
-        AddChatCard(isUser: true, text: question, badge: null);
+        _lastUserPrompt = question;
+        AddChatCard(isUser: true, text: question, badge: null, promptForRegenerate: null);
         var historySnapshot = _history.ToList();
 
         try
@@ -642,8 +930,8 @@ public sealed class AiAssistantView : XtraUserControl
             _history.Add(new AiChatTurn("user", question));
             _history.Add(new AiChatTurn("model", response.Reply));
 
-            string badge = response.DataMutated ? $"{response.EngineLabel} · Güncellendi" : response.EngineLabel;
-            AddChatCard(isUser: false, text: response.Reply, badge: badge);
+            string badge = response.DataMutated ? "Veritabanı güncellendi" : "Canlı bağlam aktif";
+            AddChatCard(isUser: false, text: response.Reply, badge: badge, promptForRegenerate: question);
 
             if (response.DataMutated)
             {
@@ -656,11 +944,11 @@ public sealed class AiAssistantView : XtraUserControl
         }
         catch (DomainException ex)
         {
-            AddChatCard(isUser: false, text: ex.Message, badge: "Uyarı");
+            AddChatCard(isUser: false, text: ex.Message, badge: "Uyarı", promptForRegenerate: null);
         }
         catch
         {
-            AddChatCard(isUser: false, text: "Asistana şu anda ulaşılamıyor. İnternet bağlantınızı kontrol edip tekrar deneyin.", badge: "Hata");
+            AddChatCard(isUser: false, text: "Asistana şu anda ulaşılamıyor. İnternet bağlantınızı kontrol edip tekrar deneyin.", badge: "Hata", promptForRegenerate: null);
         }
         finally
         {
@@ -673,9 +961,15 @@ public sealed class AiAssistantView : XtraUserControl
         }
     }
 
-    private void AddChatCard(bool isUser, string text, string? badge)
+    private void AddChatCard(bool isUser, string text, string? badge, string? promptForRegenerate)
     {
-        var bubble = new ChatMessageCard(isUser, text, badge);
+        var bubble = new ChatMessageCard(
+            isUser,
+            text,
+            badge,
+            onRegenerate: !isUser && !string.IsNullOrWhiteSpace(promptForRegenerate)
+                ? async () => await SendPromptAsync(promptForRegenerate)
+                : null);
         _chatStack.Controls.Add(bubble);
         ResizeChatBubbles();
         _chatScrollPanel.ScrollControlIntoView(bubble);
@@ -963,6 +1257,80 @@ public sealed class AiAssistantView : XtraUserControl
         return right;
     }
 
+    private static (LabelControl ValueLabel, Panel DotPanel) CreateStatusContextRow(Panel parent, string title, string initialValue)
+    {
+        var row = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 28,
+            Padding = new Padding(0, 3, 0, 3)
+        };
+
+        var left = new LabelControl
+        {
+            Text = title,
+            Dock = DockStyle.Left,
+            AutoSizeMode = LabelAutoSizeMode.Horizontal
+        };
+        left.Appearance.Font = ThemeTypography.Body;
+        left.Appearance.ForeColor = ThemePalette.TextSecondary;
+        left.Appearance.Options.UseFont = true;
+        left.Appearance.Options.UseForeColor = true;
+
+        var rightWrap = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Padding = Padding.Empty,
+            Margin = Padding.Empty
+        };
+
+        var dot = new Panel { Width = 12, Height = 18, Margin = new Padding(0, 0, 2, 0) };
+        dot.Paint += (_, e) =>
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var b = new SolidBrush(ThemePalette.SafeFore);
+            e.Graphics.FillEllipse(b, 2, 6, 7, 7);
+        };
+
+        var right = new LabelControl
+        {
+            Text = initialValue,
+            AutoSizeMode = LabelAutoSizeMode.Horizontal,
+            Margin = new Padding(0, 1, 0, 0)
+        };
+        right.Appearance.Font = ThemeTypography.BodyStrong;
+        right.Appearance.ForeColor = ThemePalette.SafeFore;
+        right.Appearance.Options.UseFont = true;
+        right.Appearance.Options.UseForeColor = true;
+
+        rightWrap.Controls.Add(dot);
+        rightWrap.Controls.Add(right);
+
+        ThemePalette.ThemeChanged += (_, _) =>
+        {
+            if (!row.IsDisposed)
+            {
+                row.BackColor = ThemePalette.Surface;
+                rightWrap.BackColor = ThemePalette.Surface;
+                dot.BackColor = ThemePalette.Surface;
+                left.Appearance.ForeColor = ThemePalette.TextSecondary;
+                right.Appearance.ForeColor = ThemePalette.SafeFore;
+                dot.Invalidate();
+            }
+        };
+
+        row.Controls.Add(rightWrap);
+        row.Controls.Add(left);
+        parent.Controls.Add(row);
+        return (right, dot);
+    }
+
+    private sealed record SavedChatThread(string Title, IReadOnlyList<AiChatTurn> Turns);
+
     private static string DayToTurkish(IsoDayOfWeek day) => day switch
     {
         IsoDayOfWeek.Monday => "Pazartesi",
@@ -1008,36 +1376,122 @@ public sealed class AiAssistantView : XtraUserControl
         private readonly bool _isUser;
         private readonly string _text;
         private readonly string? _badge;
+        private readonly Func<Task>? _onRegenerate;
+        private readonly Panel? _actionBar;
+        private readonly SimpleButton? _copyBtn;
+        private readonly SimpleButton? _regenBtn;
 
-        public ChatMessageCard(bool isUser, string text, string? badge)
+        public ChatMessageCard(bool isUser, string text, string? badge, Func<Task>? onRegenerate)
         {
             _isUser = isUser;
             _text = text;
             _badge = badge;
+            _onRegenerate = onRegenerate;
             DoubleBuffered = true;
-            Margin = new Padding(0, 0, 0, 12);
+            Margin = new Padding(0, 0, 0, 16);
+
+            if (!isUser && onRegenerate is not null)
+            {
+                _actionBar = new Panel { Height = 26, BackColor = Color.Transparent };
+
+                _copyBtn = new SimpleButton { Text = "Kopyala", Width = 84, Height = 24, Location = new Point(0, 0), AllowFocus = false };
+                _copyBtn.ImageOptions.SvgImageSize = new Size(13, 13);
+                _copyBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+                _copyBtn.ImageOptions.ImageToTextIndent = 5;
+                _copyBtn.Click += (_, _) =>
+                {
+                    try
+                    {
+                        Clipboard.SetText(_text);
+                        _copyBtn.Text = "Kopyalandı";
+                    }
+                    catch
+                    {
+                        // Pano erişilemezse sessizce geç
+                    }
+                };
+
+                _regenBtn = new SimpleButton { Text = "Yeniden Üret", Width = 108, Height = 24, Location = new Point(92, 0), AllowFocus = false };
+                _regenBtn.ImageOptions.SvgImageSize = new Size(13, 13);
+                _regenBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+                _regenBtn.ImageOptions.ImageToTextIndent = 5;
+                _regenBtn.Click += async (_, _) =>
+                {
+                    if (_onRegenerate is not null)
+                    {
+                        await _onRegenerate();
+                    }
+                };
+
+                _actionBar.Controls.Add(_copyBtn);
+                _actionBar.Controls.Add(_regenBtn);
+                Controls.Add(_actionBar);
+            }
+
             ApplyTheme();
         }
 
         public void ApplyTheme()
         {
-            BackColor = ThemePalette.Surface;
+            var p = ThemePalette.Current;
+            BackColor = p.Surface;
+            if (_actionBar is not null)
+            {
+                _actionBar.BackColor = p.Surface;
+            }
+            if (_copyBtn is not null)
+            {
+                StyleMiniAction(_copyBtn, "copy", p);
+            }
+            if (_regenBtn is not null)
+            {
+                StyleMiniAction(_regenBtn, "refresh", p);
+            }
             Invalidate();
+        }
+
+        private static void StyleMiniAction(SimpleButton btn, string iconKey, ThemePaletteColors p)
+        {
+            DesignSystem.StyleSecondaryButton(btn);
+            btn.Appearance.BackColor = p.SurfaceSubtle;
+            btn.Appearance.BorderColor = p.Border;
+            btn.Appearance.ForeColor = p.TextSecondary;
+            btn.Appearance.Font = ThemeTypography.Caption;
+            btn.Appearance.Options.UseBackColor = true;
+            btn.Appearance.Options.UseBorderColor = true;
+            btn.Appearance.Options.UseForeColor = true;
+            btn.Appearance.Options.UseFont = true;
+            btn.ImageOptions.SvgImage = SvgIcons.Get(iconKey, p.TextSecondary);
         }
 
         public void AdjustWidth(int containerWidth)
         {
-            int maxBubbleW = Math.Min(560, (int)(containerWidth * 0.85));
-            int textW = _isUser ? maxBubbleW - 28 : maxBubbleW - 62;
+            int maxUserW = Math.Min(560, (int)(containerWidth * 0.78));
+            int textW = _isUser ? maxUserW - 32 : Math.Max(180, containerWidth - 52);
             var measured = TextRenderer.MeasureText(
                 _text,
                 ThemeTypography.Body,
-                new Size(Math.Max(140, textW), 2000),
+                new Size(Math.Max(140, textW), 4000),
                 TextFormatFlags.WordBreak);
 
-            int extraHeader = string.IsNullOrEmpty(_badge) ? 0 : 22;
-            int h = Math.Max(46, measured.Height + 24 + extraHeader);
-            Size = new Size(containerWidth, h);
+            if (_isUser)
+            {
+                int h = Math.Max(44, measured.Height + 24);
+                Size = new Size(containerWidth, h);
+            }
+            else
+            {
+                int headerH = 26;
+                int actionsH = _actionBar is not null ? 36 : 4;
+                int h = Math.Max(48, headerH + measured.Height + 12 + actionsH);
+                Size = new Size(containerWidth, h);
+                if (_actionBar is not null)
+                {
+                    _actionBar.Location = new Point(44, headerH + measured.Height + 10);
+                    _actionBar.Width = Math.Max(220, containerWidth - 48);
+                }
+            }
+
             Invalidate();
         }
 
@@ -1048,16 +1502,15 @@ public sealed class AiAssistantView : XtraUserControl
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(p.Surface);
 
-            int maxBubbleW = Math.Min(560, (int)(Width * 0.85));
-
             if (_isUser)
             {
+                int maxUserW = Math.Min(560, (int)(Width * 0.78));
                 var measured = TextRenderer.MeasureText(
                     _text,
                     ThemeTypography.Body,
-                    new Size(maxBubbleW - 28, 2000),
+                    new Size(Math.Max(140, maxUserW - 32), 4000),
                     TextFormatFlags.WordBreak);
-                int boxW = Math.Clamp(measured.Width + 28, 120, maxBubbleW);
+                int boxW = Math.Clamp(measured.Width + 32, 120, maxUserW);
                 var rect = new RectangleF(Width - boxW - 2, 1, boxW, Height - 2);
                 using var path = ModernCardPanel.CreateRoundedPath(rect, 8f);
                 using var fill = new SolidBrush(p.PrimarySoft);
@@ -1065,17 +1518,18 @@ public sealed class AiAssistantView : XtraUserControl
                 g.FillPath(fill, path);
                 g.DrawPath(border, path);
 
+                Color userTextColor = ThemePalette.CurrentMode == AppThemeMode.Dark ? p.TextPrimary : Color.FromArgb(19, 78, 74);
                 TextRenderer.DrawText(
                     g,
                     _text,
                     ThemeTypography.Body,
-                    new Rectangle((int)rect.X + 14, 10, boxW - 28, Height - 20),
-                    p.TextPrimary,
+                    new Rectangle((int)rect.X + 16, 11, boxW - 32, Height - 22),
+                    userTextColor,
                     TextFormatFlags.Left | TextFormatFlags.WordBreak);
             }
             else
             {
-                var tileRect = new RectangleF(0, 2, 30, 30);
+                var tileRect = new RectangleF(0, 2, 32, 32);
                 using var tilePath = ModernCardPanel.CreateRoundedPath(tileRect, 7f);
                 using var tileFill = new SolidBrush(p.PrimarySoft);
                 using var tileBorder = new Pen(p.CalloutBorder, 1f);
@@ -1083,36 +1537,48 @@ public sealed class AiAssistantView : XtraUserControl
                 g.DrawPath(tileBorder, tilePath);
 
                 var svg = SvgIcons.Get("ai-import", p.Primary);
-                using (var bmp = SvgBitmap.Create(svg).Render(new Size(16, 16), null))
+                using (var bmp = SvgBitmap.Create(svg).Render(new Size(17, 17), null))
                 {
-                    g.DrawImage(bmp, 7, 9, 16, 16);
+                    g.DrawImage(bmp, 8, 9, 17, 17);
                 }
 
-                var rect = new RectangleF(38, 1, Width - 42, Height - 2);
-                using var cardPath = ModernCardPanel.CreateRoundedPath(rect, 8f);
-                using var cardFill = new SolidBrush(p.SurfaceSubtle);
-                using var cardBorder = new Pen(p.Border, 1f);
-                g.FillPath(cardFill, cardPath);
-                g.DrawPath(cardBorder, cardPath);
+                // Header: Akıllı Asistan + subtle context pill
+                int contentLeft = 44;
+                string senderName = "Akıllı Asistan";
+                var nameSize = TextRenderer.MeasureText(senderName, ThemeTypography.BodyStrong);
+                TextRenderer.DrawText(
+                    g,
+                    senderName,
+                    ThemeTypography.BodyStrong,
+                    new Rectangle(contentLeft, 2, nameSize.Width + 4, 22),
+                    p.Primary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
 
-                int textTop = 10;
                 if (!string.IsNullOrEmpty(_badge))
                 {
+                    var chipSize = TextRenderer.MeasureText(_badge, ThemeTypography.Caption);
+                    var chipRect = new RectangleF(contentLeft + nameSize.Width + 8, 3, chipSize.Width + 14, 20);
+                    using var chipPath = ModernCardPanel.CreateRoundedPath(chipRect, 5f);
+                    using var chipFill = new SolidBrush(p.SurfaceSubtle);
+                    using var chipBorder = new Pen(p.Border, 1f);
+                    g.FillPath(chipFill, chipPath);
+                    g.DrawPath(chipBorder, chipPath);
                     TextRenderer.DrawText(
                         g,
                         _badge,
                         ThemeTypography.Caption,
-                        new Rectangle((int)rect.X + 14, 8, (int)rect.Width - 28, 16),
-                        p.Primary,
+                        new Rectangle((int)chipRect.X + 7, (int)chipRect.Y, (int)chipRect.Width - 14, 20),
+                        p.TextSecondary,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-                    textTop = 28;
                 }
 
+                int bodyTop = 28;
+                int bodyHeight = Math.Max(20, Height - bodyTop - (_actionBar is not null ? 36 : 4));
                 TextRenderer.DrawText(
                     g,
                     _text,
                     ThemeTypography.Body,
-                    new Rectangle((int)rect.X + 14, textTop, (int)rect.Width - 28, Height - textTop - 10),
+                    new Rectangle(contentLeft, bodyTop, Math.Max(140, Width - contentLeft - 8), bodyHeight),
                     p.TextPrimary,
                     TextFormatFlags.Left | TextFormatFlags.WordBreak);
             }
