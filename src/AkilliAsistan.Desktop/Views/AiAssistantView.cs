@@ -1042,6 +1042,7 @@ public sealed class AiAssistantView : XtraUserControl
 
         _isChatBusy = true;
         _sendBtn.Enabled = false;
+        _sendBtn.Width = 142;
         _sendBtn.Text = "Yanıtlanıyor...";
 
         _lastUserPrompt = question;
@@ -1087,6 +1088,7 @@ public sealed class AiAssistantView : XtraUserControl
             if (!IsDisposed)
             {
                 _sendBtn.Text = "Gönder";
+                _sendBtn.Width = 100;
                 _sendBtn.Enabled = true;
             }
         }
