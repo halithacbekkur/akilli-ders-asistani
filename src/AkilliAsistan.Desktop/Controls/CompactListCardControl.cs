@@ -135,10 +135,11 @@ public sealed class CompactListCardControl : Control
             return;
         }
 
-        int rowH = 44;
+        int availH = Math.Max(60, Height - y - pad);
+        int rowH = Math.Clamp(availH / Math.Max(_items.Count, 1), 56, 70);
         for (int i = 0; i < _items.Count; i++)
         {
-            if (y + rowH > Height - 8)
+            if (y + rowH > Height - 6)
             {
                 break;
             }
@@ -161,7 +162,7 @@ public sealed class CompactListCardControl : Control
                     CompactBadgeTone.Info => p.InfoFore,
                     _ => p.Primary
                 };
-                using var barPath = ModernCardPanel.CreateRoundedPath(new RectangleF(pad + 2, midY - 14, 3.5f, 28), 1.5f);
+                using var barPath = ModernCardPanel.CreateRoundedPath(new RectangleF(pad + 2, midY - 17, 3.5f, 34), 1.5f);
                 using var barBrush = new SolidBrush(barColor);
                 g.FillPath(barBrush, barPath);
             }
@@ -174,7 +175,7 @@ public sealed class CompactListCardControl : Control
                 g,
                 item.Title,
                 ThemeTypography.BodyStrong,
-                new Rectangle(textX, midY - 18, textW, 19),
+                new Rectangle(textX, midY - 21, textW, 22),
                 p.TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
@@ -182,7 +183,7 @@ public sealed class CompactListCardControl : Control
                 g,
                 item.Subtitle,
                 ThemeTypography.Caption,
-                new Rectangle(textX, midY + 1, textW, 17),
+                new Rectangle(textX, midY + 3, textW, 19),
                 p.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
