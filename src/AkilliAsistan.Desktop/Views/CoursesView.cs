@@ -1,3 +1,4 @@
+using System.Drawing.Drawing2D;
 using AkilliAsistan.Core.Enums;
 using AkilliAsistan.Core.Exceptions;
 using AkilliAsistan.Core.Interfaces;
@@ -6,7 +7,9 @@ using AkilliAsistan.Desktop.Forms;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Services.DTOs;
 using AkilliAsistan.Services.Interfaces;
+using DevExpress.Utils.Svg;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
@@ -14,138 +17,193 @@ using DevExpress.XtraGrid.Views.Grid;
 namespace AkilliAsistan.Desktop.Views;
 
 /// <summary>
-/// DevExpress GridControl tabanlı canlı Ders Yönetimi (CRUD) ekranı.
+/// Stitch tasarımına uygun Dersler ekranı:
+/// İkonlu arama, çerçeveli durum filtreleri, 6 sütunlu 2 satırlı tablo ve satır içi düzenle/sil ikonları.
 /// </summary>
 public sealed class CoursesView : XtraUserControl
 {
     private readonly IUserSession _session;
     private readonly ICourseService? _courseService;
+    private readonly IScheduleService? _scheduleService;
 
     private readonly Panel _toolbarPanel;
+    private readonly Panel _searchBox;
+    private readonly Panel _searchIconPanel;
     private readonly TextEdit _searchEdit;
+    private readonly Panel _filterContainer;
     private readonly FlowLayoutPanel _filterButtonsPanel;
     private readonly SimpleButton _filterAllBtn;
     private readonly SimpleButton _filterSafeBtn;
     private readonly SimpleButton _filterWarningBtn;
     private readonly SimpleButton _filterCriticalBtn;
     private readonly SimpleButton _addButton;
-    private readonly SimpleButton _editButton;
-    private readonly SimpleButton _deleteButton;
-    private readonly LabelControl _countLabel;
+
     private readonly GridControl _grid;
     private readonly GridView _gridView;
 
     private IReadOnlyList<CourseSummaryDto> _allCourses = Array.Empty<CourseSummaryDto>();
+    private IReadOnlyList<ScheduleSlotDto> _allSlots = Array.Empty<ScheduleSlotDto>();
     private string _activeRiskFilter = "all";
+    private bool _searchFocused;
 
     public event EventHandler? CoursesChanged;
 
-    public CoursesView(IUserSession session, ICourseService? courseService = null)
+    public CoursesView(
+        IUserSession session,
+        ICourseService? courseService = null,
+        IScheduleService? scheduleService = null)
     {
         _session = session;
         _courseService = courseService;
+        _scheduleService = scheduleService;
 
         Dock = DockStyle.Fill;
         Padding = new Padding(ThemeSpacing.OuterMargin, 8, ThemeSpacing.OuterMargin, ThemeSpacing.OuterMargin);
 
-        // Üst araç çubuğu
+        // Üst arama + filtre + yeni ders çubuğu
         _toolbarPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 46,
+            Height = 48,
             Padding = new Padding(0, 0, 0, ThemeSpacing.ItemGap)
         };
 
-        _searchEdit = new TextEdit
+        // Sol: İkonlu arama kutusu
+        _searchBox = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 175
+            Width = 300,
+            Padding = new Padding(8, 4, 8, 4)
         };
-        _searchEdit.Properties.NullValuePrompt = "Ders veya kod ara...";
-        _searchEdit.Properties.NullValuePromptShowForEmptyValue = true;
-        _searchEdit.EditValueChanged += (_, _) => ApplyFilter();
-
-        _filterButtonsPanel = new FlowLayoutPanel
+        _searchBox.Paint += (_, e) =>
         {
-            Dock = DockStyle.Left,
+            var g = e.Graphics;
+            var p = ThemePalette.Current;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new RectangleF(0.5f, 0.5f, _searchBox.Width - 1f, _searchBox.Height - 1f);
+            using var path = ModernCardPanel.CreateRoundedPath(rect, 7f);
+            using var fill = new SolidBrush(p.Surface);
+            using var border = new Pen(_searchFocused ? p.Primary : p.Border, _searchFocused ? 1.3f : 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(border, path);
+        };
+
+        _searchIconPanel = new Panel { Dock = DockStyle.Left, Width = 24 };
+        _searchIconPanel.Paint += (_, e) =>
+        {
+            var svg = SvgIcons.Get("search", ThemePalette.TextMuted);
+            using var bmp = SvgBitmap.Create(svg).Render(new Size(15, 15), null);
+            e.Graphics.DrawImage(bmp, 3, (_searchIconPanel.Height - 15) / 2, 15, 15);
+        };
+
+        var searchEditHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(2, 4, 0, 0) };
+        _searchEdit = new TextEdit { Dock = DockStyle.Fill };
+        _searchEdit.Properties.BorderStyle = BorderStyles.NoBorder;
+        _searchEdit.Properties.NullValuePrompt = "Ders adı, kodu veya öğretim üyesi ara...";
+        _searchEdit.Properties.NullValuePromptShowForEmptyValue = true;
+        _searchEdit.Enter += (_, _) => { _searchFocused = true; _searchBox.Invalidate(); };
+        _searchEdit.Leave += (_, _) => { _searchFocused = false; _searchBox.Invalidate(); };
+        _searchEdit.EditValueChanged += (_, _) => ApplyFilter();
+        searchEditHost.Controls.Add(_searchEdit);
+
+        _searchBox.Controls.Add(searchEditHost);
+        _searchBox.Controls.Add(_searchIconPanel);
+
+        // Sağ: Çerçeveli durum filtreleri + Yeni Ders Ekle butonu
+        var rightBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
-            Padding = new Padding(8, 0, 0, 0)
+            Padding = Padding.Empty,
+            Margin = Padding.Empty
         };
 
-        _filterAllBtn = CreateFilterButton("Tümü (0)", "all", 82);
-        _filterSafeBtn = CreateFilterButton("Güvenli (0)", "safe", 94);
-        _filterWarningBtn = CreateFilterButton("Dikkat (0)", "warning", 88);
-        _filterCriticalBtn = CreateFilterButton("Sınır Aşıldı (0)", "critical", 122);
+        _filterContainer = new Panel
+        {
+            Height = 36,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(3),
+            Margin = new Padding(0, 0, 10, 0)
+        };
+        _filterContainer.Paint += (_, e) =>
+        {
+            var g = e.Graphics;
+            var p = ThemePalette.Current;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new RectangleF(0.5f, 0.5f, _filterContainer.Width - 1f, _filterContainer.Height - 1f);
+            using var path = ModernCardPanel.CreateRoundedPath(rect, 7f);
+            using var fill = new SolidBrush(p.SurfaceSubtle);
+            using var border = new Pen(p.Border, 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(border, path);
+        };
+
+        _filterButtonsPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Padding = Padding.Empty,
+            Margin = Padding.Empty
+        };
+
+        _filterAllBtn = CreateFilterButton("Tümü (0)", "all", 78);
+        _filterSafeBtn = CreateFilterButton("Güvenli (0)", "safe", 88);
+        _filterWarningBtn = CreateFilterButton("Dikkat (0)", "warning", 80);
+        _filterCriticalBtn = CreateFilterButton("Sınır Aşıldı (0)", "critical", 114);
 
         _filterButtonsPanel.Controls.Add(_filterAllBtn);
         _filterButtonsPanel.Controls.Add(_filterSafeBtn);
         _filterButtonsPanel.Controls.Add(_filterWarningBtn);
         _filterButtonsPanel.Controls.Add(_filterCriticalBtn);
+        _filterContainer.Controls.Add(_filterButtonsPanel);
 
-        var actionsFlow = new FlowLayoutPanel
+        _addButton = new SimpleButton
         {
-            Dock = DockStyle.Right,
-            Width = 294,
-            FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false,
-            Padding = Padding.Empty
+            Text = "Yeni Ders Ekle",
+            Width = 136,
+            Height = 36,
+            Margin = Padding.Empty,
+            AllowFocus = false
         };
-
-        _addButton = new SimpleButton { Text = "Yeni Ders", Width = 108, AllowFocus = false };
         _addButton.ImageOptions.SvgImageSize = new Size(14, 14);
         _addButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
         _addButton.ImageOptions.ImageToTextIndent = 6;
         _addButton.Click += async (_, _) => await AddCourseAsync();
 
-        _editButton = new SimpleButton { Text = "Düzenle", Width = 86, Margin = new Padding(0, 0, 6, 0), AllowFocus = false };
-        _editButton.Click += async (_, _) => await EditSelectedCourseAsync();
+        rightBar.Controls.Add(_filterContainer);
+        rightBar.Controls.Add(_addButton);
 
-        _deleteButton = new SimpleButton { Text = "Sil", Width = 72, Margin = new Padding(0, 0, 6, 0), AllowFocus = false };
-        _deleteButton.Click += async (_, _) => await DeleteSelectedCourseAsync();
-
-        actionsFlow.Controls.Add(_addButton);
-        actionsFlow.Controls.Add(_editButton);
-        actionsFlow.Controls.Add(_deleteButton);
-
-        _toolbarPanel.Controls.Add(actionsFlow);
-        _toolbarPanel.Controls.Add(_filterButtonsPanel);
-        _toolbarPanel.Controls.Add(_searchEdit);
+        _toolbarPanel.Controls.Add(rightBar);
+        _toolbarPanel.Controls.Add(_searchBox);
 
         // Ana tablo kartı
-        var card = new ModernCardPanel { Dock = DockStyle.Fill };
-
-        var cardHeader = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 32,
-            Padding = new Padding(0, 0, 0, 8)
-        };
-
-        _countLabel = new LabelControl
-        {
-            Dock = DockStyle.Left,
-            AutoSizeMode = LabelAutoSizeMode.Horizontal,
-            Text = "Toplam 0 ders"
-        };
-        _countLabel.Appearance.Font = ThemeTypography.Caption;
-        _countLabel.Appearance.Options.UseFont = true;
-        _countLabel.Appearance.Options.UseForeColor = true;
-        cardHeader.Controls.Add(_countLabel);
+        var card = new ModernCardPanel { Dock = DockStyle.Fill, Padding = new Padding(1) };
 
         _grid = new GridControl { Dock = DockStyle.Fill };
         _gridView = new GridView(_grid);
         _grid.MainView = _gridView;
         _grid.ViewCollection.Add(_gridView);
         _gridView.CustomDrawCell += GridView_CustomDrawCell;
-        _gridView.DoubleClick += async (_, _) => await EditSelectedCourseAsync();
+        _gridView.MouseMove += GridView_MouseMove;
+        _gridView.MouseDown += GridView_MouseDown;
+        _gridView.DoubleClick += async (_, _) =>
+        {
+            if (_gridView.GetFocusedRow() is CourseGridRow row)
+            {
+                await EditCourseAsync(row);
+            }
+        };
 
         ConfigureColumns();
 
         card.Controls.Add(_grid);
-        card.Controls.Add(cardHeader);
 
         Controls.Add(card);
         Controls.Add(_toolbarPanel);
@@ -172,22 +230,38 @@ public sealed class CoursesView : XtraUserControl
         _toolbarPanel.BackColor = p.PageBackground;
         foreach (Control c in _toolbarPanel.Controls)
         {
-            if (c is FlowLayoutPanel flp)
-            {
-                flp.BackColor = p.PageBackground;
-            }
+            if (c is FlowLayoutPanel flp) flp.BackColor = p.PageBackground;
         }
 
-        _countLabel.Parent!.BackColor = p.Surface;
-        _countLabel.Appearance.ForeColor = p.TextSecondary;
+        _searchBox.BackColor = p.Surface;
+        _searchBox.Invalidate();
+        _searchIconPanel.BackColor = p.Surface;
+        _searchIconPanel.Invalidate();
+        _searchEdit.Parent!.BackColor = p.Surface;
+        _searchEdit.Properties.Appearance.BackColor = p.Surface;
+        _searchEdit.Properties.Appearance.ForeColor = p.TextPrimary;
+        _searchEdit.Properties.Appearance.Font = ThemeTypography.Body;
+        _searchEdit.Properties.Appearance.Options.UseBackColor = true;
+        _searchEdit.Properties.Appearance.Options.UseForeColor = true;
+        _searchEdit.Properties.Appearance.Options.UseFont = true;
+        _searchEdit.Properties.BorderStyle = BorderStyles.NoBorder;
 
-        DesignSystem.StyleInput(_searchEdit);
+        _filterContainer.BackColor = p.SurfaceSubtle;
+        _filterContainer.Invalidate();
+        _filterButtonsPanel.BackColor = p.SurfaceSubtle;
+
         DesignSystem.StylePrimaryButton(_addButton);
         _addButton.ImageOptions.SvgImage = SvgIcons.Get("plus", p.PrimaryTextOnAccent);
-        DesignSystem.StyleSecondaryButton(_editButton);
-        DesignSystem.StyleSecondaryButton(_deleteButton);
         StyleFilterButtons();
+
         DesignSystem.StyleGrid(_grid, _gridView, highlightFocusedRow: true);
+        _gridView.RowHeight = 56;
+        _gridView.ColumnPanelRowHeight = 40;
+        _gridView.Appearance.HeaderPanel.Font = ThemeTypography.Caption;
+        _gridView.Appearance.HeaderPanel.ForeColor = p.TextSecondary;
+        _gridView.Appearance.HeaderPanel.Options.UseFont = true;
+        _gridView.Appearance.HeaderPanel.Options.UseForeColor = true;
+        _gridView.OptionsView.ShowVerticalLines = DevExpress.Utils.DefaultBoolean.False;
     }
 
     private SimpleButton CreateFilterButton(string text, string filterKey, int width)
@@ -197,7 +271,8 @@ public sealed class CoursesView : XtraUserControl
             Text = text,
             Tag = filterKey,
             Width = width,
-            Margin = new Padding(0, 0, 4, 0),
+            Height = 28,
+            Margin = new Padding(0, 0, 2, 0),
             AllowFocus = false
         };
         btn.Click += (_, _) =>
@@ -212,15 +287,19 @@ public sealed class CoursesView : XtraUserControl
     private void StyleFilterButtons()
     {
         var p = ThemePalette.Current;
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
         SimpleButton[] buttons = { _filterAllBtn, _filterSafeBtn, _filterWarningBtn, _filterCriticalBtn };
         foreach (var btn in buttons)
         {
             DesignSystem.StyleSecondaryButton(btn);
             bool active = string.Equals(btn.Tag as string, _activeRiskFilter, StringComparison.Ordinal);
-            btn.Appearance.BackColor = active ? p.PrimarySoft : p.Surface;
+            Color activeBg = isDark ? p.PrimarySoft : p.Surface;
+            btn.Appearance.BackColor = active ? activeBg : p.SurfaceSubtle;
+            btn.Appearance.BorderColor = active ? (isDark ? p.CalloutBorder : p.Border) : p.SurfaceSubtle;
             btn.Appearance.ForeColor = active ? p.Primary : p.TextSecondary;
-            btn.Appearance.Font = active ? ThemeTypography.BodyStrong : ThemeTypography.Body;
+            btn.Appearance.Font = ThemeTypography.Caption;
             btn.Appearance.Options.UseBackColor = true;
+            btn.Appearance.Options.UseBorderColor = true;
             btn.Appearance.Options.UseForeColor = true;
             btn.Appearance.Options.UseFont = true;
         }
@@ -231,12 +310,18 @@ public sealed class CoursesView : XtraUserControl
         if (!_session.IsAuthenticated || _courseService is null)
         {
             _allCourses = Array.Empty<CourseSummaryDto>();
+            _allSlots = Array.Empty<ScheduleSlotDto>();
             UpdateFilterCounts();
             ApplyFilter();
             return;
         }
 
-        _allCourses = await _courseService.GetAllForUserAsync(_session.CurrentUserId!.Value);
+        int userId = _session.CurrentUserId!.Value;
+        _allCourses = await _courseService.GetAllForUserAsync(userId);
+        _allSlots = _scheduleService is not null
+            ? await _scheduleService.GetWeeklyScheduleAsync(userId)
+            : Array.Empty<ScheduleSlotDto>();
+
         UpdateFilterCounts();
         ApplyFilter();
     }
@@ -275,21 +360,42 @@ public sealed class CoursesView : XtraUserControl
                 (c.Instructor?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
         }
 
-        var rows = filtered.Select(c => new CourseGridRow(
-            c.Id,
-            c.Code ?? "-",
-            c.Name,
-            c.Instructor ?? "-",
-            $"%{c.MaxAbsencePercent}",
-            c.TotalSessions,
-            $"{c.Stats.AbsentCount} / {c.Stats.MaxAllowedAbsences}",
-            Math.Max(0, c.Stats.RemainingAbsences),
-            DesignSystem.GetRiskLabel(c.Stats.RiskLevel),
-            c.Stats.RiskLevel,
-            c)).ToList();
+        var slotsByCourse = _allSlots.GroupBy(s => s.CourseId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var rows = filtered.Select(c =>
+        {
+            string classroom = string.Empty;
+            string weeklyHours = "-";
+            if (slotsByCourse.TryGetValue(c.Id, out var cSlots) && cSlots.Count > 0)
+            {
+                classroom = cSlots.Select(s => s.Classroom).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)) ?? string.Empty;
+                double totalHours = cSlots.Sum(s => Math.Max(0, (s.EndTime - s.StartTime).TotalHours));
+                if (totalHours > 0)
+                {
+                    weeklyHours = $"{Math.Round(totalHours):0} saat";
+                }
+            }
+
+            int decided = c.Stats.AttendedCount + c.Stats.AbsentCount;
+            double attendPct = decided > 0
+                ? Math.Round(c.Stats.AttendedCount * 100.0 / decided, 0)
+                : 100;
+
+            return new CourseGridRow(
+                c.Id,
+                string.IsNullOrWhiteSpace(c.Code) ? "-" : c.Code.ToUpperInvariant(),
+                c.Name,
+                classroom,
+                string.IsNullOrWhiteSpace(c.Instructor) ? "-" : c.Instructor,
+                weeklyHours,
+                $"%{attendPct:0}",
+                DesignSystem.GetRiskLabel(c.Stats.RiskLevel),
+                c.Stats.RiskLevel,
+                string.Empty,
+                c);
+        }).ToList();
 
         _grid.DataSource = rows;
-        _countLabel.Text = $"Toplam {rows.Count} ders listeleniyor";
     }
 
     private async Task AddCourseAsync()
@@ -323,16 +429,10 @@ public sealed class CoursesView : XtraUserControl
         }
     }
 
-    private async Task EditSelectedCourseAsync()
+    private async Task EditCourseAsync(CourseGridRow selected)
     {
         if (!_session.IsAuthenticated || _courseService is null)
         {
-            return;
-        }
-
-        if (_gridView.GetFocusedRow() is not CourseGridRow selected)
-        {
-            XtraMessageBox.Show(FindForm(), "Lütfen düzenlemek için bir ders seçin.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -361,16 +461,10 @@ public sealed class CoursesView : XtraUserControl
         }
     }
 
-    private async Task DeleteSelectedCourseAsync()
+    private async Task DeleteCourseAsync(CourseGridRow selected)
     {
         if (!_session.IsAuthenticated || _courseService is null)
         {
-            return;
-        }
-
-        if (_gridView.GetFocusedRow() is not CourseGridRow selected)
-        {
-            XtraMessageBox.Show(FindForm(), "Lütfen silmek için bir ders seçin.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -394,28 +488,164 @@ public sealed class CoursesView : XtraUserControl
     private void ConfigureColumns()
     {
         _gridView.Columns.Clear();
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.Code), "Kod").Width = 90;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.Name), "Ders Adı").Width = 240;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.Instructor), "Öğretim Elemanı").Width = 170;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.MaxPercent), "Sınır").Width = 70;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.TotalSessions), "Oturum").Width = 70;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.AbsenceRatio), "Devamsızlık").Width = 100;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.Remaining), "Kalan Hak").Width = 85;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.RiskLabel), "Durum").Width = 115;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.Code), "DERS KODU").Width = 105;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.Name), "DERS ADI").Width = 260;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.Instructor), "ÖĞRETİM ÜYESİ").Width = 200;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.WeeklyHours), "HAFTALIK SAAT").Width = 120;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.AttendancePercent), "KATILIM ORANI").Width = 185;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.Actions), "İŞLEMLER").Width = 96;
         _gridView.OptionsView.ColumnAutoWidth = true;
     }
 
-    private void GridView_CustomDrawCell(object sender, RowCellCustomDrawEventArgs e)
+    private void GridView_MouseMove(object? sender, MouseEventArgs e)
     {
-        if (e.Column.FieldName != nameof(CourseGridRow.RiskLabel))
+        var hit = _gridView.CalcHitInfo(e.Location);
+        _grid.Cursor = hit.InRowCell && hit.Column?.FieldName == nameof(CourseGridRow.Actions)
+            ? Cursors.Hand
+            : Cursors.Default;
+    }
+
+    private async void GridView_MouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left)
         {
             return;
         }
 
-        if (_gridView.GetRow(e.RowHandle) is CourseGridRow row)
+        var hit = _gridView.CalcHitInfo(e.Location);
+        if (!hit.InRowCell || hit.Column?.FieldName != nameof(CourseGridRow.Actions))
         {
-            var (back, fore) = DesignSystem.GetRiskColors(row.RiskLevel);
-            DesignSystem.DrawStatusPill(e, row.RiskLabel, back, fore);
+            return;
+        }
+
+        if (_gridView.GetRow(hit.RowHandle) is not CourseGridRow row)
+        {
+            return;
+        }
+
+        var viewInfo = _gridView.GetViewInfo() as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridViewInfo;
+        var cellInfo = viewInfo?.GetGridCellInfo(hit.RowHandle, hit.Column);
+        if (cellInfo is null)
+        {
+            return;
+        }
+
+        int midX = cellInfo.Bounds.X + cellInfo.Bounds.Width / 2;
+        if (e.X < midX)
+        {
+            await EditCourseAsync(row);
+        }
+        else
+        {
+            await DeleteCourseAsync(row);
+        }
+    }
+
+    private void GridView_CustomDrawCell(object sender, RowCellCustomDrawEventArgs e)
+    {
+        if (_gridView.GetRow(e.RowHandle) is not CourseGridRow row)
+        {
+            return;
+        }
+
+        var p = ThemePalette.Current;
+
+        if (e.Column.FieldName == nameof(CourseGridRow.Code))
+        {
+            e.Appearance.ForeColor = p.Primary;
+            e.Appearance.Font = ThemeTypography.BodyStrong;
+            return;
+        }
+
+        if (e.Column.FieldName == nameof(CourseGridRow.Name))
+        {
+            e.DefaultDraw();
+            using var bgBrush = new SolidBrush(e.Appearance.BackColor);
+            e.Graphics.FillRectangle(bgBrush, e.Bounds);
+
+            bool hasRoom = !string.IsNullOrWhiteSpace(row.Classroom);
+            var titleRect = hasRoom
+                ? new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 8, e.Bounds.Width - 16, 20)
+                : new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 16, e.Bounds.Height);
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                row.Name,
+                ThemeTypography.BodyStrong,
+                titleRect,
+                p.TextPrimary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            if (hasRoom)
+            {
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    row.Classroom,
+                    ThemeTypography.Caption,
+                    new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 29, e.Bounds.Width - 16, 18),
+                    p.TextSecondary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Column.FieldName == nameof(CourseGridRow.AttendancePercent))
+        {
+            e.DefaultDraw();
+            using var bgBrush = new SolidBrush(e.Appearance.BackColor);
+            e.Graphics.FillRectangle(bgBrush, e.Bounds);
+
+            var (pillBack, pillFore) = DesignSystem.GetRiskColors(row.RiskLevel);
+            Color pctColor = row.RiskLevel switch
+            {
+                AbsenceRiskLevel.Exceeded or AbsenceRiskLevel.Critical => pillFore,
+                AbsenceRiskLevel.Warning => pillFore,
+                _ => p.TextPrimary
+            };
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                row.AttendancePercent,
+                ThemeTypography.BodyStrong,
+                new Rectangle(e.Bounds.X + 6, e.Bounds.Y, 44, e.Bounds.Height),
+                pctColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+            var pillSize = TextRenderer.MeasureText(row.RiskLabel, ThemeTypography.Caption);
+            int pillW = Math.Min(108, pillSize.Width + 16);
+            int pillH = 22;
+            int pillX = e.Bounds.X + 54;
+            int pillY = e.Bounds.Y + (e.Bounds.Height - pillH) / 2;
+            DesignSystem.DrawPill(e.Graphics, pillX, pillY, pillW, pillH, row.RiskLabel, pillBack, pillFore);
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Column.FieldName == nameof(CourseGridRow.Actions))
+        {
+            e.DefaultDraw();
+            using var bgBrush = new SolidBrush(e.Appearance.BackColor);
+            e.Graphics.FillRectangle(bgBrush, e.Bounds);
+
+            int midX = e.Bounds.X + e.Bounds.Width / 2;
+            int iconY = e.Bounds.Y + (e.Bounds.Height - 16) / 2;
+
+            var editSvg = SvgIcons.Get("edit", p.TextSecondary);
+            using (var bmp = SvgBitmap.Create(editSvg).Render(new Size(16, 16), null))
+            {
+                e.Graphics.DrawImage(bmp, midX - 24, iconY, 16, 16);
+            }
+
+            var trashSvg = SvgIcons.Get("trash", p.TextSecondary);
+            using (var bmp = SvgBitmap.Create(trashSvg).Render(new Size(16, 16), null))
+            {
+                e.Graphics.DrawImage(bmp, midX + 8, iconY, 16, 16);
+            }
+
+            e.Handled = true;
         }
     }
 
@@ -423,12 +653,12 @@ public sealed class CoursesView : XtraUserControl
         int Id,
         string Code,
         string Name,
+        string Classroom,
         string Instructor,
-        string MaxPercent,
-        short TotalSessions,
-        string AbsenceRatio,
-        int Remaining,
+        string WeeklyHours,
+        string AttendancePercent,
         string RiskLabel,
         AbsenceRiskLevel RiskLevel,
+        string Actions,
         CourseSummaryDto Source);
 }
