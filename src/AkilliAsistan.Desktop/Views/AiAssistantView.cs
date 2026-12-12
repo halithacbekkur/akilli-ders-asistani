@@ -41,8 +41,6 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly Panel _chatScrollPanel;
     private readonly FlowLayoutPanel _chatStack;
     private readonly Panel _chatInputDock;
-    private readonly FlowLayoutPanel _quickPromptRow;
-    private readonly SimpleButton[] _quickButtons = new SimpleButton[3];
     private readonly Panel _composerBox;
     private readonly SimpleButton _attachBtn;
     private readonly TextEdit _promptEdit;
@@ -238,7 +236,7 @@ public sealed class AiAssistantView : XtraUserControl
         _chatInputDock = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 108,
+            Height = 72,
             Padding = new Padding(16, 12, 16, 14)
         };
         _chatInputDock.Paint += (_, e) =>
@@ -246,38 +244,6 @@ public sealed class AiAssistantView : XtraUserControl
             using var pen = new Pen(ThemePalette.Border, 1f);
             e.Graphics.DrawLine(pen, 0, 0, _chatInputDock.Width, 0);
         };
-
-        _quickPromptRow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 34,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Padding = new Padding(0, 0, 0, 6)
-        };
-
-        string[] prompts =
-        {
-            "Bu hafta en riskli derslerim hangileri?",
-            "Sınav ve ödev yoğunluğumu özetle",
-            "Hafta sonu çalışma planı hazırla"
-        };
-        int[] promptWidths = { 232, 212, 198 };
-        for (int i = 0; i < 3; i++)
-        {
-            string q = prompts[i];
-            var btn = new SimpleButton
-            {
-                Text = q,
-                Height = 26,
-                Width = promptWidths[i],
-                Margin = new Padding(0, 0, 8, 0),
-                AllowFocus = false
-            };
-            btn.Click += async (_, _) => await SendPromptAsync(q);
-            _quickButtons[i] = btn;
-            _quickPromptRow.Controls.Add(btn);
-        }
 
         _composerBox = new Panel
         {
@@ -353,7 +319,6 @@ public sealed class AiAssistantView : XtraUserControl
         _composerBox.Controls.Add(_sendBtn);
 
         _chatInputDock.Controls.Add(_composerBox);
-        _chatInputDock.Controls.Add(_quickPromptRow);
 
         chatCard.Controls.Add(_chatScrollPanel);
         chatCard.Controls.Add(_chatInputDock);
@@ -620,7 +585,6 @@ public sealed class AiAssistantView : XtraUserControl
         _chatScrollPanel.BackColor = p.Surface;
         _chatStack.BackColor = p.Surface;
         _chatInputDock.BackColor = p.SurfaceSubtle;
-        _quickPromptRow.BackColor = p.SurfaceSubtle;
         _composerBox.BackColor = p.Surface;
         _composerBox.Invalidate();
         _promptEdit.Parent!.BackColor = p.Surface;
@@ -670,18 +634,6 @@ public sealed class AiAssistantView : XtraUserControl
 
         DesignSystem.StylePrimaryButton(_sendBtn);
         _sendBtn.ImageOptions.SvgImage = SvgIcons.Get("send", p.PrimaryTextOnAccent);
-
-        foreach (var qb in _quickButtons)
-        {
-            DesignSystem.StyleSecondaryButton(qb);
-            qb.Appearance.BackColor = p.Surface;
-            qb.Appearance.ForeColor = p.TextSecondary;
-            qb.Appearance.Font = ThemeTypography.Caption;
-            qb.Appearance.Options.UseBackColor = true;
-            qb.Appearance.Options.UseForeColor = true;
-            qb.Appearance.Options.UseFont = true;
-            qb.Height = 26;
-        }
 
         DesignSystem.StyleSecondaryButton(_goImportBtn);
         _goImportBtn.Appearance.BackColor = p.SurfaceSubtle;
