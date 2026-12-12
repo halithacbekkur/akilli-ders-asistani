@@ -1359,6 +1359,9 @@ public sealed class AiAssistantView : XtraUserControl
 
     private sealed class ChatMessageCard : Panel
     {
+        private enum LineKind { Paragraph, Heading, Subheading, Bullet, Divider, Spacer }
+        private sealed record FormattedBlock(LineKind Kind, string Text, int Indent);
+
         private readonly bool _isUser;
         private readonly string _text;
         private readonly string? _badge;
@@ -1366,6 +1369,7 @@ public sealed class AiAssistantView : XtraUserControl
         private readonly Panel? _actionBar;
         private readonly SimpleButton? _copyBtn;
         private readonly SimpleButton? _regenBtn;
+        private readonly List<FormattedBlock> _blocks;
 
         public ChatMessageCard(bool isUser, string text, string? badge, Func<Task>? onRegenerate)
         {
@@ -1373,6 +1377,7 @@ public sealed class AiAssistantView : XtraUserControl
             _text = text;
             _badge = badge;
             _onRegenerate = onRegenerate;
+            _blocks = isUser ? new List<FormattedBlock>() : ParseMarkdownBlocks(text);
             DoubleBuffered = true;
             Margin = new Padding(0, 0, 0, 16);
 
@@ -1388,7 +1393,7 @@ public sealed class AiAssistantView : XtraUserControl
                 {
                     try
                     {
-                        Clipboard.SetText(_text);
+                        Clipboard.SetText(StripMarkdownToPlainText(_text));
                         _copyBtn.Text = "Kopyalandı";
                     }
                     catch
@@ -1457,33 +1462,155 @@ public sealed class AiAssistantView : XtraUserControl
 
         public void AdjustWidth(int containerWidth)
         {
-            int maxUserW = Math.Min(560, (int)(containerWidth * 0.78));
-            int textW = _isUser ? maxUserW - 32 : Math.Max(180, containerWidth - 52);
-            var measured = TextRenderer.MeasureText(
-                _text,
-                ThemeTypography.Body,
-                new Size(Math.Max(140, textW), 4000),
-                TextFormatFlags.WordBreak);
-
             if (_isUser)
             {
+                int maxUserW = Math.Min(560, (int)(containerWidth * 0.78));
+                int textW = Math.Max(140, maxUserW - 32);
+                var measured = TextRenderer.MeasureText(
+                    _text,
+                    ThemeTypography.Body,
+                    new Size(textW, 4000),
+                    TextFormatFlags.WordBreak);
                 int h = Math.Max(44, measured.Height + 24);
                 Size = new Size(containerWidth, h);
             }
             else
             {
-                int headerH = 26;
-                int actionsH = _actionBar is not null ? 36 : 4;
-                int h = Math.Max(48, headerH + measured.Height + 12 + actionsH);
+                int headerH = 28;
+                int contentW = Math.Max(180, containerWidth - 54);
+                int bodyH = MeasureBlocksHeight(contentW);
+                int actionsH = _actionBar is not null ? 38 : 6;
+                int h = Math.Max(52, headerH + bodyH + 10 + actionsH);
                 Size = new Size(containerWidth, h);
                 if (_actionBar is not null)
                 {
-                    _actionBar.Location = new Point(44, headerH + measured.Height + 10);
+                    _actionBar.Location = new Point(44, headerH + bodyH + 10);
                     _actionBar.Width = Math.Max(220, containerWidth - 48);
                 }
             }
 
             Invalidate();
+        }
+
+        private int MeasureBlocksHeight(int contentWidth)
+        {
+            int total = 0;
+            foreach (var b in _blocks)
+            {
+                total += b.Kind switch
+                {
+                    LineKind.Spacer => 6,
+                    LineKind.Divider => 14,
+                    LineKind.Heading => MeasureLineHeight(b.Text, ThemeTypography.BodyStrong, contentWidth - b.Indent) + 8,
+                    LineKind.Subheading => MeasureLineHeight(b.Text, ThemeTypography.BodyStrong, contentWidth - b.Indent) + 5,
+                    _ => MeasureLineHeight(b.Text, ThemeTypography.Body, contentWidth - b.Indent) + 3
+                };
+            }
+            return Math.Max(22, total);
+        }
+
+        private static int MeasureLineHeight(string text, Font font, int width)
+        {
+            var sz = TextRenderer.MeasureText(
+                text,
+                font,
+                new Size(Math.Max(100, width), 4000),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            return Math.Max(18, sz.Height);
+        }
+
+        private static List<FormattedBlock> ParseMarkdownBlocks(string raw)
+        {
+            var result = new List<FormattedBlock>();
+            string[] lines = (raw ?? string.Empty).Replace("\r\n", "\n").Split('\n');
+            bool prevEmpty = false;
+
+            foreach (string rawLine in lines)
+            {
+                string trimmed = rawLine.Trim();
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    if (!prevEmpty && result.Count > 0)
+                    {
+                        result.Add(new FormattedBlock(LineKind.Spacer, string.Empty, 0));
+                        prevEmpty = true;
+                    }
+                    continue;
+                }
+
+                prevEmpty = false;
+
+                if (trimmed is "---" or "***" or "___" || (trimmed.Length >= 3 && trimmed.All(c => c == '-' || c == '*')))
+                {
+                    result.Add(new FormattedBlock(LineKind.Divider, string.Empty, 0));
+                    continue;
+                }
+
+                if (trimmed.StartsWith('#'))
+                {
+                    string heading = CleanInlineMarkdown(trimmed.TrimStart('#').Trim());
+                    if (!string.IsNullOrEmpty(heading))
+                    {
+                        result.Add(new FormattedBlock(LineKind.Heading, heading, 0));
+                    }
+                    continue;
+                }
+
+                int leadingSpaces = rawLine.TakeWhile(c => c == ' ' || c == '\t').Count();
+                if (trimmed.StartsWith("* ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal))
+                {
+                    string itemText = CleanInlineMarkdown(trimmed[2..].Trim());
+                    int indent = leadingSpaces >= 2 ? 18 : 8;
+                    result.Add(new FormattedBlock(LineKind.Bullet, "•  " + itemText, indent));
+                    continue;
+                }
+
+                if (trimmed.StartsWith("**", StringComparison.Ordinal) && trimmed.EndsWith("**", StringComparison.Ordinal) && trimmed.Length > 4 && !trimmed[2..^2].Contains("**", StringComparison.Ordinal))
+                {
+                    result.Add(new FormattedBlock(LineKind.Subheading, CleanInlineMarkdown(trimmed), 0));
+                    continue;
+                }
+
+                result.Add(new FormattedBlock(LineKind.Paragraph, CleanInlineMarkdown(trimmed), 0));
+            }
+
+            while (result.Count > 0 && result[^1].Kind is LineKind.Spacer or LineKind.Divider)
+            {
+                result.RemoveAt(result.Count - 1);
+            }
+
+            return result;
+        }
+
+        private static string CleanInlineMarkdown(string input)
+        {
+            string s = input
+                .Replace("**", string.Empty, StringComparison.Ordinal)
+                .Replace("__", string.Empty, StringComparison.Ordinal)
+                .Replace("`", string.Empty, StringComparison.Ordinal);
+
+            // Tek yıldızla sarılı italik ifadeleri temizle (*metin* -> metin)
+            while (true)
+            {
+                int first = s.IndexOf('*');
+                if (first < 0) break;
+                int second = s.IndexOf('*', first + 1);
+                if (second <= first) break;
+                s = s.Remove(second, 1).Remove(first, 1);
+            }
+
+            return s.Trim();
+        }
+
+        private static string StripMarkdownToPlainText(string raw)
+        {
+            var blocks = ParseMarkdownBlocks(raw);
+            return string.Join(Environment.NewLine, blocks.Select(b => b.Kind switch
+            {
+                LineKind.Spacer => string.Empty,
+                LineKind.Divider => "──────────",
+                _ => b.Text
+            }));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1563,15 +1690,63 @@ public sealed class AiAssistantView : XtraUserControl
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
                 }
 
-                int bodyTop = 28;
-                int bodyHeight = Math.Max(20, Height - bodyTop - (_actionBar is not null ? 36 : 4));
-                TextRenderer.DrawText(
-                    g,
-                    _text,
-                    ThemeTypography.Body,
-                    new Rectangle(contentLeft, bodyTop, Math.Max(140, Width - contentLeft - 8), bodyHeight),
-                    p.TextPrimary,
-                    TextFormatFlags.Left | TextFormatFlags.WordBreak);
+                int y = 28;
+                int contentW = Math.Max(140, Width - contentLeft - 10);
+                foreach (var b in _blocks)
+                {
+                    switch (b.Kind)
+                    {
+                        case LineKind.Spacer:
+                            y += 6;
+                            break;
+                        case LineKind.Divider:
+                            using (var divPen = new Pen(p.Border, 1f))
+                            {
+                                g.DrawLine(divPen, contentLeft, y + 6, contentLeft + contentW, y + 6);
+                            }
+                            y += 14;
+                            break;
+                        case LineKind.Heading:
+                        {
+                            int lh = MeasureLineHeight(b.Text, ThemeTypography.BodyStrong, contentW - b.Indent);
+                            TextRenderer.DrawText(
+                                g,
+                                b.Text,
+                                ThemeTypography.BodyStrong,
+                                new Rectangle(contentLeft + b.Indent, y + 4, contentW - b.Indent, lh + 2),
+                                p.Primary,
+                                TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                            y += lh + 8;
+                            break;
+                        }
+                        case LineKind.Subheading:
+                        {
+                            int lh = MeasureLineHeight(b.Text, ThemeTypography.BodyStrong, contentW - b.Indent);
+                            TextRenderer.DrawText(
+                                g,
+                                b.Text,
+                                ThemeTypography.BodyStrong,
+                                new Rectangle(contentLeft + b.Indent, y + 2, contentW - b.Indent, lh + 2),
+                                p.TextPrimary,
+                                TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                            y += lh + 5;
+                            break;
+                        }
+                        default:
+                        {
+                            int lh = MeasureLineHeight(b.Text, ThemeTypography.Body, contentW - b.Indent);
+                            TextRenderer.DrawText(
+                                g,
+                                b.Text,
+                                ThemeTypography.Body,
+                                new Rectangle(contentLeft + b.Indent, y, contentW - b.Indent, lh + 2),
+                                p.TextPrimary,
+                                TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                            y += lh + 3;
+                            break;
+                        }
+                    }
+                }
             }
         }
     }
