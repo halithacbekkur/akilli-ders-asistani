@@ -227,11 +227,12 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
                         "Akıllı Asistan",
                         UsedLiveGemini: true,
                         DataMutated: dataMutated,
-                        ExecutedActions: actions);
+                        ExecutedActions: actions,
+                        Context: dataMutated ? null : snapshot.Context);
                 }
 
                 reply = BuildLocalAdvisorReply(cleanQuestion, snapshot, localNow);
-                return new AiAdvisorResponse(reply, "Akıllı Asistan", UsedLiveGemini: false);
+                return new AiAdvisorResponse(reply, "Akıllı Asistan", UsedLiveGemini: false, Context: snapshot.Context);
             }
 
             return new AiAdvisorResponse(
@@ -239,7 +240,8 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
                 "Akıllı Asistan",
                 UsedLiveGemini: true,
                 DataMutated: dataMutated,
-                ExecutedActions: actions.Count > 0 ? actions : null);
+                ExecutedActions: actions.Count > 0 ? actions : null,
+                Context: dataMutated ? null : snapshot.Context);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
@@ -368,7 +370,7 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
             throw new InvalidOperationException("Gemini API anahtarı yapılandırılmamış.");
         }
 
-        string[] candidateModels = new[] { _modelName, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest" }
+        string[] candidateModels = new[] { _modelName, "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash" }
             .Where(m => !string.IsNullOrWhiteSpace(m))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -418,6 +420,16 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         if (expectJson)
         {
             payloadDict["generation_config"] = new { response_mime_type = "application/json" };
+        }
+        else if ((modelName.Contains("gemini-3.8", StringComparison.OrdinalIgnoreCase) ||
+                  modelName.Contains("gemini-3.6", StringComparison.OrdinalIgnoreCase) ||
+                  modelName.Contains("gemini-4", StringComparison.OrdinalIgnoreCase)) &&
+                 !modelName.Contains("lite", StringComparison.OrdinalIgnoreCase))
+        {
+            payloadDict["generation_config"] = new
+            {
+                thinking_config = new { thinking_level = "LOW" }
+            };
         }
 
         if (tools is not null)

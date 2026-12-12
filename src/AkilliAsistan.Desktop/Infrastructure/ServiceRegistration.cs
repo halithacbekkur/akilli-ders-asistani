@@ -47,7 +47,7 @@ public static class ServiceRegistration
 
             string? initialGeminiKey = configuration["Gemini:ApiKey"]
                 ?? configuration["GEMINI_API_KEY"];
-            string geminiModel = configuration["Gemini:Model"] ?? "gemini-3.8-flash";
+            string geminiModel = configuration["Gemini:Model"] ?? "gemini-flash-lite-latest";
 
             services.AddScoped<GeminiAiService>(sp => new GeminiAiService(
                 sp.GetRequiredService<ICourseService>(),

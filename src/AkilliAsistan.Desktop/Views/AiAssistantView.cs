@@ -54,9 +54,6 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly LabelControl _ctxNextLessonValue;
     private readonly LabelControl _ctxEngineValue;
     private readonly Panel _statusDotPanel;
-    private readonly LabelControl _quickActionTitle;
-    private readonly SimpleButton _goImportBtn;
-    private readonly SimpleButton _analyzeRiskBtn;
     private readonly LabelControl _recentTitleLabel;
     private readonly SimpleButton _clearHistoryBtn;
     private readonly Panel _recentListHost;
@@ -160,7 +157,7 @@ public sealed class AiAssistantView : XtraUserControl
             Width = 314,
             Height = 34,
             Padding = new Padding(3),
-            Margin = new Padding(0, 0, 8, 0)
+            Margin = Padding.Empty
         };
         _tabContainer.Paint += (_, e) =>
         {
@@ -184,14 +181,7 @@ public sealed class AiAssistantView : XtraUserControl
         _tabContainer.Controls.Add(_importerTabBtn);
         _tabContainer.Controls.Add(_advisorTabBtn);
 
-        _newChatBtn = new SimpleButton { Text = "Yeni Sohbet", Width = 126, Height = 34, Margin = Padding.Empty, AllowFocus = false };
-        _newChatBtn.ImageOptions.SvgImageSize = new Size(15, 15);
-        _newChatBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-        _newChatBtn.ImageOptions.ImageToTextIndent = 6;
-        _newChatBtn.Click += (_, _) => ResetChat();
-
         rightBar.Controls.Add(_tabContainer);
-        rightBar.Controls.Add(_newChatBtn);
 
         _topBar.Controls.Add(rightBar);
         _topBar.Controls.Add(_contextBadgePanel);
@@ -338,18 +328,17 @@ public sealed class AiAssistantView : XtraUserControl
         chatCard.Controls.Add(_chatScrollPanel);
         chatCard.Controls.Add(_chatInputDock);
 
-        // Sağ Bağlam Sütunu (3 kart: Bağlam + Hızlı İşlemler + Son Sohbetler)
+        // Sağ Bağlam Sütunu (2 kart: Bağlı Akademik Bağlam + Son Sohbetler)
         var rightCol = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3,
+            RowCount = 2,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
         rightCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 236f));
-        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 148f));
         rightCol.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         var contextCard = new ModernCardPanel
@@ -377,52 +366,6 @@ public sealed class AiAssistantView : XtraUserControl
         ctxBody.Controls.Add(ctxDivider);
         ctxBody.Controls.Add(_ctxTitleLabel);
         contextCard.Controls.Add(ctxBody);
-
-        var quickCard = new ModernCardPanel
-        {
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap)
-        };
-        var quickBody = new Panel { Dock = DockStyle.Fill };
-        _quickActionTitle = CreateHeaderLabel("Hızlı İşlemler");
-
-        _goImportBtn = new SimpleButton
-        {
-            Text = "Görsel / Metinden Program Aktar",
-            Dock = DockStyle.Top,
-            Height = 36,
-            Padding = new Padding(10, 0, 10, 0),
-            AllowFocus = false
-        };
-        _goImportBtn.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
-        _goImportBtn.Appearance.Options.UseTextOptions = true;
-        _goImportBtn.ImageOptions.SvgImageSize = new Size(16, 16);
-        _goImportBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-        _goImportBtn.ImageOptions.ImageToTextIndent = 8;
-        _goImportBtn.Click += (_, _) => SetViewMode(importerMode: true);
-
-        var quickGap = new Panel { Dock = DockStyle.Top, Height = 8 };
-
-        _analyzeRiskBtn = new SimpleButton
-        {
-            Text = "Riskli Derslerimi Analiz Et",
-            Dock = DockStyle.Top,
-            Height = 36,
-            Padding = new Padding(10, 0, 10, 0),
-            AllowFocus = false
-        };
-        _analyzeRiskBtn.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
-        _analyzeRiskBtn.Appearance.Options.UseTextOptions = true;
-        _analyzeRiskBtn.ImageOptions.SvgImageSize = new Size(16, 16);
-        _analyzeRiskBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-        _analyzeRiskBtn.ImageOptions.ImageToTextIndent = 8;
-        _analyzeRiskBtn.Click += async (_, _) => await SendPromptAsync("En riskli derslerim hangileri ve ne yapmalıyım?");
-
-        quickBody.Controls.Add(_analyzeRiskBtn);
-        quickBody.Controls.Add(quickGap);
-        quickBody.Controls.Add(_goImportBtn);
-        quickBody.Controls.Add(_quickActionTitle);
-        quickCard.Controls.Add(quickBody);
 
         var recentCard = new ModernCardPanel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         var recentBody = new Panel { Dock = DockStyle.Fill };
@@ -457,6 +400,20 @@ public sealed class AiAssistantView : XtraUserControl
         recentHeader.Controls.Add(_clearHistoryBtn);
         recentHeader.Controls.Add(_recentTitleLabel);
 
+        _newChatBtn = new SimpleButton
+        {
+            Text = "Yeni Sohbet Başlat",
+            Dock = DockStyle.Top,
+            Height = 36,
+            AllowFocus = false
+        };
+        _newChatBtn.ImageOptions.SvgImageSize = new Size(15, 15);
+        _newChatBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+        _newChatBtn.ImageOptions.ImageToTextIndent = 8;
+        _newChatBtn.Click += (_, _) => ResetChat();
+
+        var newChatGap = new Panel { Dock = DockStyle.Top, Height = 10 };
+
         _recentListHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         _recentEmptyLabel = new LabelControl
         {
@@ -470,12 +427,13 @@ public sealed class AiAssistantView : XtraUserControl
         _recentEmptyLabel.Appearance.Options.UseForeColor = true;
 
         recentBody.Controls.Add(_recentListHost);
+        recentBody.Controls.Add(newChatGap);
+        recentBody.Controls.Add(_newChatBtn);
         recentBody.Controls.Add(recentHeader);
         recentCard.Controls.Add(recentBody);
 
         rightCol.Controls.Add(contextCard, 0, 0);
-        rightCol.Controls.Add(quickCard, 0, 1);
-        rightCol.Controls.Add(recentCard, 0, 2);
+        rightCol.Controls.Add(recentCard, 0, 1);
 
         RebuildRecentChatsList();
 
@@ -651,8 +609,6 @@ public sealed class AiAssistantView : XtraUserControl
 
         _ctxTitleLabel.Parent!.BackColor = p.Surface;
         _ctxTitleLabel.Appearance.ForeColor = p.TextPrimary;
-        _quickActionTitle.Parent!.BackColor = p.Surface;
-        _quickActionTitle.Appearance.ForeColor = p.TextPrimary;
         _recentTitleLabel.Parent!.BackColor = p.Surface;
         _recentTitleLabel.Appearance.ForeColor = p.TextPrimary;
         _clearHistoryBtn.ButtonStyle = BorderStyles.UltraFlat;
@@ -689,8 +645,22 @@ public sealed class AiAssistantView : XtraUserControl
         _scheduleMemo.Height = 112;
 
         StyleModeTabs();
-        DesignSystem.StyleSecondaryButton(_newChatBtn);
-        _newChatBtn.ImageOptions.SvgImage = SvgIcons.Get("comment-plus", p.TextPrimary);
+
+        _newChatBtn.ButtonStyle = BorderStyles.UltraFlat;
+        _newChatBtn.ShowFocusRectangle = DefaultBoolean.False;
+        _newChatBtn.Appearance.BackColor = p.PrimarySoft;
+        _newChatBtn.Appearance.BorderColor = p.CalloutBorder;
+        _newChatBtn.Appearance.ForeColor = p.Primary;
+        _newChatBtn.Appearance.Font = ThemeTypography.BodyStrong;
+        _newChatBtn.Appearance.Options.UseBackColor = true;
+        _newChatBtn.Appearance.Options.UseBorderColor = true;
+        _newChatBtn.Appearance.Options.UseForeColor = true;
+        _newChatBtn.Appearance.Options.UseFont = true;
+        _newChatBtn.AppearanceHovered.BackColor = p.SurfaceHover;
+        _newChatBtn.AppearanceHovered.ForeColor = p.Primary;
+        _newChatBtn.AppearanceHovered.Options.UseBackColor = true;
+        _newChatBtn.AppearanceHovered.Options.UseForeColor = true;
+        _newChatBtn.ImageOptions.SvgImage = SvgIcons.Get("comment-plus", p.Primary);
 
         _attachBtn.ButtonStyle = BorderStyles.UltraFlat;
         _attachBtn.ShowFocusRectangle = DefaultBoolean.False;
@@ -704,9 +674,6 @@ public sealed class AiAssistantView : XtraUserControl
 
         DesignSystem.StylePrimaryButton(_sendBtn);
         _sendBtn.ImageOptions.SvgImage = SvgIcons.Get("send", p.PrimaryTextOnAccent);
-
-        StyleQuickActionButton(_goImportBtn, "scan", p.Primary, p);
-        StyleQuickActionButton(_analyzeRiskBtn, "chart", p.WarningFore, p);
 
         StyleRecentChatButtons();
 
@@ -730,25 +697,6 @@ public sealed class AiAssistantView : XtraUserControl
         var p = ThemePalette.Current;
         StyleTabButton(_advisorTabBtn, active: !_isImporterMode, p);
         StyleTabButton(_importerTabBtn, active: _isImporterMode, p);
-    }
-
-    private static void StyleQuickActionButton(SimpleButton btn, string iconKey, Color iconColor, ThemePaletteColors p)
-    {
-        btn.ButtonStyle = BorderStyles.UltraFlat;
-        btn.ShowFocusRectangle = DefaultBoolean.False;
-        btn.Appearance.BackColor = p.SurfaceSubtle;
-        btn.Appearance.BorderColor = p.Border;
-        btn.Appearance.ForeColor = p.TextPrimary;
-        btn.Appearance.Font = ThemeTypography.BodyStrong;
-        btn.Appearance.Options.UseBackColor = true;
-        btn.Appearance.Options.UseBorderColor = true;
-        btn.Appearance.Options.UseForeColor = true;
-        btn.Appearance.Options.UseFont = true;
-        btn.AppearanceHovered.BackColor = p.SurfaceHover;
-        btn.AppearanceHovered.ForeColor = p.TextPrimary;
-        btn.AppearanceHovered.Options.UseBackColor = true;
-        btn.AppearanceHovered.Options.UseForeColor = true;
-        btn.ImageOptions.SvgImage = SvgIcons.Get(iconKey, iconColor);
     }
 
     private static void StyleTabButton(SimpleButton btn, bool active, ThemePaletteColors p)
@@ -776,7 +724,6 @@ public sealed class AiAssistantView : XtraUserControl
         _isImporterMode = importerMode;
         _advisorViewPanel.Visible = !importerMode;
         _importerViewPanel.Visible = importerMode;
-        _newChatBtn.Visible = !importerMode;
         StyleModeTabs();
     }
 
@@ -810,21 +757,26 @@ public sealed class AiAssistantView : XtraUserControl
         try
         {
             var ctx = await _advisorService.GetContextAsync(currentUserId, DateTime.Now);
-            _ctxRateValue.Text = $"%{ctx.AttendanceRatePercent:0.#}";
-            _ctxRateValue.Appearance.ForeColor = ThemePalette.Primary;
-
-            _ctxRiskValue.Text = $"{ctx.RiskyCourseCount} ders";
-            _ctxRiskValue.Appearance.ForeColor = ctx.RiskyCourseCount > 0 ? ThemePalette.CriticalFore : ThemePalette.SafeFore;
-
-            _ctxDeadlineValue.Text = ctx.NearestDeadlineText;
-            _ctxNextLessonValue.Text = ctx.NextLessonText;
-            _ctxEngineValue.Text = "Çevrimiçi";
-            _ctxEngineValue.Appearance.ForeColor = ThemePalette.SafeFore;
+            ApplyContextToUi(ctx);
         }
         catch
         {
             // Bağlantı geçici olarak yoksa sessizce geç
         }
+    }
+
+    private void ApplyContextToUi(AiAcademicContextDto ctx)
+    {
+        _ctxRateValue.Text = $"%{ctx.AttendanceRatePercent:0.#}";
+        _ctxRateValue.Appearance.ForeColor = ThemePalette.Primary;
+
+        _ctxRiskValue.Text = $"{ctx.RiskyCourseCount} ders";
+        _ctxRiskValue.Appearance.ForeColor = ctx.RiskyCourseCount > 0 ? ThemePalette.CriticalFore : ThemePalette.SafeFore;
+
+        _ctxDeadlineValue.Text = ctx.NearestDeadlineText;
+        _ctxNextLessonValue.Text = ctx.NextLessonText;
+        _ctxEngineValue.Text = "Çevrimiçi";
+        _ctxEngineValue.Appearance.ForeColor = ThemePalette.SafeFore;
     }
 
     private void ResetChat()
@@ -1069,9 +1021,9 @@ public sealed class AiAssistantView : XtraUserControl
             {
                 ScheduleImported?.Invoke(this, EventArgs.Empty);
             }
-            else
+            else if (response.Context is not null)
             {
-                await RefreshDataAsync();
+                ApplyContextToUi(response.Context);
             }
         }
         catch (DomainException ex)

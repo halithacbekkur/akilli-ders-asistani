@@ -7,7 +7,8 @@ public sealed record AiAdvisorResponse(
     string EngineLabel,
     bool UsedLiveGemini,
     bool DataMutated = false,
-    IReadOnlyList<string>? ExecutedActions = null);
+    IReadOnlyList<string>? ExecutedActions = null,
+    AiAcademicContextDto? Context = null);
 
 public sealed record AiAcademicContextDto(
     double AttendanceRatePercent,
