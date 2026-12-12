@@ -1,4 +1,5 @@
 using System.Drawing.Text;
+using System.IO;
 
 namespace AkilliAsistan.Desktop.Theme;
 
@@ -122,9 +123,51 @@ public static class ThemePalette
         RingTrack: ColorTranslator.FromHtml("#1E3237"),
         RingProgress: ColorTranslator.FromHtml("#14B8A6"));
 
-    public static AppThemeMode CurrentMode { get; private set; } = AppThemeMode.Light;
+    private static readonly string ThemePrefPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AkilliAsistan",
+        "theme.txt");
+
+    public static AppThemeMode CurrentMode { get; private set; } = LoadSavedMode();
     public static ThemePaletteColors Current => CurrentMode == AppThemeMode.Dark ? Dark : Light;
     public static event EventHandler? ThemeChanged;
+
+    private static AppThemeMode LoadSavedMode()
+    {
+        try
+        {
+            if (File.Exists(ThemePrefPath))
+            {
+                string raw = File.ReadAllText(ThemePrefPath).Trim();
+                if (Enum.TryParse<AppThemeMode>(raw, ignoreCase: true, out var parsed))
+                {
+                    return parsed;
+                }
+            }
+        }
+        catch
+        {
+            // Okuma hatasında varsayılan açık tema kullanılır
+        }
+        return AppThemeMode.Light;
+    }
+
+    private static void SaveMode(AppThemeMode mode)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(ThemePrefPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            File.WriteAllText(ThemePrefPath, mode.ToString());
+        }
+        catch
+        {
+            // Yazma hatası uygulamayı engellemez
+        }
+    }
 
     public static void SetMode(AppThemeMode mode)
     {
@@ -134,6 +177,7 @@ public static class ThemePalette
         }
 
         CurrentMode = mode;
+        SaveMode(mode);
         DesignSystem.ApplyDevExpressSkin(mode);
         ThemeChanged?.Invoke(null, EventArgs.Empty);
     }

@@ -21,11 +21,20 @@ public sealed class AuthForm : XtraForm
     private readonly IAuthService _authService;
     private readonly IUserSession _session;
 
+    private readonly Panel _brandPanel;
+    private readonly Panel _rightPanel;
     private readonly Panel _tabHeaderPanel;
+    private readonly SimpleButton _themeToggleButton;
     private readonly LabelControl _loginTabLabel;
     private readonly LabelControl _registerTabLabel;
+    private readonly Panel _headingPanel;
+    private readonly Panel _fieldsPanel;
+    private readonly Panel _optionsRow;
     private readonly LabelControl _formTitleLabel;
     private readonly LabelControl _formSubtitleLabel;
+    private readonly List<Panel> _fieldWrappers = new();
+    private readonly List<LabelControl> _fieldLabels = new();
+    private readonly LabelControl _kvkkDetailLink;
 
     private readonly Panel _fullNameGroup;
     private readonly TextEdit _fullNameEdit;
@@ -67,24 +76,24 @@ public sealed class AuthForm : XtraForm
         DesignSystem.StyleForm(this);
 
         // Sol Deep Teal marka sütunu
-        var brandPanel = new Panel
+        _brandPanel = new Panel
         {
             Dock = DockStyle.Left,
             Width = 316,
             BackColor = ThemePalette.Current.SidebarBackground,
             Padding = new Padding(28)
         };
-        brandPanel.Paint += BrandPanel_Paint;
+        _brandPanel.Paint += BrandPanel_Paint;
 
         // Sağ form alanı
-        var rightPanel = new Panel
+        _rightPanel = new Panel
         {
             Dock = DockStyle.Fill,
             BackColor = ThemePalette.Surface,
             Padding = new Padding(42, 30, 42, 28)
         };
 
-        // Alt çizgili sade sekme çubuğu (ana aksiyon butonundan görsel olarak net ayrılır)
+        // Alt çizgili sade sekme çubuğu + sağ üstte canlı tema değiştirici
         _tabHeaderPanel = new Panel
         {
             Dock = DockStyle.Top,
@@ -117,11 +126,33 @@ public sealed class AuthForm : XtraForm
         _registerTabLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         _registerTabLabel.Click += (_, _) => SetMode(registerMode: true);
 
+        _themeToggleButton = new SimpleButton
+        {
+            Dock = DockStyle.Right,
+            Width = 104,
+            Height = 32,
+            AllowFocus = false
+        };
+        _themeToggleButton.ImageOptions.SvgImageSize = new Size(14, 14);
+        _themeToggleButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+        _themeToggleButton.ImageOptions.ImageToTextIndent = 6;
+        _themeToggleButton.Click += (_, _) => ThemePalette.ToggleMode();
+
+        var toggleHost = new Panel
+        {
+            Dock = DockStyle.Right,
+            Width = 104,
+            Padding = new Padding(0, 2, 0, 6),
+            BackColor = ThemePalette.Surface
+        };
+        toggleHost.Controls.Add(_themeToggleButton);
+
+        _tabHeaderPanel.Controls.Add(toggleHost);
         _tabHeaderPanel.Controls.Add(_loginTabLabel);
         _tabHeaderPanel.Controls.Add(_registerTabLabel);
 
         // Başlık
-        var headingPanel = new Panel
+        _headingPanel = new Panel
         {
             Dock = DockStyle.Top,
             Height = 72,
@@ -151,11 +182,11 @@ public sealed class AuthForm : XtraForm
         _formSubtitleLabel.Appearance.Options.UseFont = true;
         _formSubtitleLabel.Appearance.Options.UseForeColor = true;
 
-        headingPanel.Controls.Add(_formSubtitleLabel);
-        headingPanel.Controls.Add(_formTitleLabel);
+        _headingPanel.Controls.Add(_formSubtitleLabel);
+        _headingPanel.Controls.Add(_formTitleLabel);
 
         // Form alanları
-        var fieldsPanel = new Panel
+        _fieldsPanel = new Panel
         {
             Dock = DockStyle.Fill,
             BackColor = ThemePalette.Surface,
@@ -249,7 +280,7 @@ public sealed class AuthForm : XtraForm
         _capsLockLabel.Appearance.Options.UseFont = true;
         _capsLockLabel.Appearance.Options.UseForeColor = true;
 
-        var optionsRow = new Panel
+        _optionsRow = new Panel
         {
             Dock = DockStyle.Top,
             Height = 32,
@@ -266,7 +297,7 @@ public sealed class AuthForm : XtraForm
         _rememberMeCheck.Properties.Appearance.Font = ThemeTypography.Body;
         _rememberMeCheck.Properties.Appearance.Options.UseFont = true;
         DesignSystem.StyleCheckEdit(_rememberMeCheck);
-        optionsRow.Controls.Add(_rememberMeCheck);
+        _optionsRow.Controls.Add(_rememberMeCheck);
 
         // KVKK ve Kullanım Koşulları onayı (sadece Kayıt Ol sekmesinde zorunlu)
         _kvkkRow = new Panel
@@ -288,7 +319,7 @@ public sealed class AuthForm : XtraForm
         DesignSystem.StyleCheckEdit(_kvkkCheck);
         _kvkkCheck.CheckedChanged += (_, _) => UpdateSubmitEnabledState();
 
-        var kvkkDetailLink = new LabelControl
+        _kvkkDetailLink = new LabelControl
         {
             Text = "Metni Gör",
             Dock = DockStyle.Right,
@@ -296,11 +327,11 @@ public sealed class AuthForm : XtraForm
             Cursor = Cursors.Hand,
             Padding = new Padding(6, 4, 0, 0)
         };
-        kvkkDetailLink.Appearance.Font = ThemeTypography.Caption;
-        kvkkDetailLink.Appearance.ForeColor = ThemePalette.Primary;
-        kvkkDetailLink.Appearance.Options.UseFont = true;
-        kvkkDetailLink.Appearance.Options.UseForeColor = true;
-        kvkkDetailLink.Click += (_, _) => XtraMessageBox.Show(
+        _kvkkDetailLink.Appearance.Font = ThemeTypography.Caption;
+        _kvkkDetailLink.Appearance.ForeColor = ThemePalette.Primary;
+        _kvkkDetailLink.Appearance.Options.UseFont = true;
+        _kvkkDetailLink.Appearance.Options.UseForeColor = true;
+        _kvkkDetailLink.Click += (_, _) => XtraMessageBox.Show(
             this,
             "Gizlilik ve Akademik Veri Aydınlatma Metni:\n\n" +
             "• Ders programı, yoklama, sınav ve ödev verileriniz yalnızca kendi hesabınıza özel olarak saklanır.\n" +
@@ -311,7 +342,7 @@ public sealed class AuthForm : XtraForm
             MessageBoxIcon.Information);
 
         _kvkkRow.Controls.Add(_kvkkCheck);
-        _kvkkRow.Controls.Add(kvkkDetailLink);
+        _kvkkRow.Controls.Add(_kvkkDetailLink);
 
         _errorLabel = new LabelControl
         {
@@ -335,34 +366,85 @@ public sealed class AuthForm : XtraForm
         _submitButton.Click += async (_, _) => await SubmitAsync();
 
         // Dock.Top ters sırada eklenir
-        fieldsPanel.Controls.Add(_errorLabel);
-        fieldsPanel.Controls.Add(_kvkkRow);
-        fieldsPanel.Controls.Add(optionsRow);
-        fieldsPanel.Controls.Add(_capsLockLabel);
-        fieldsPanel.Controls.Add(_confirmMismatchLabel);
-        fieldsPanel.Controls.Add(_confirmPasswordGroup);
-        fieldsPanel.Controls.Add(_passwordHintLabel);
-        fieldsPanel.Controls.Add(_strengthPanel);
-        fieldsPanel.Controls.Add(passwordGroup);
-        fieldsPanel.Controls.Add(emailGroup);
-        fieldsPanel.Controls.Add(_fullNameGroup);
-        fieldsPanel.Controls.Add(_submitButton);
+        _fieldsPanel.Controls.Add(_errorLabel);
+        _fieldsPanel.Controls.Add(_kvkkRow);
+        _fieldsPanel.Controls.Add(_optionsRow);
+        _fieldsPanel.Controls.Add(_capsLockLabel);
+        _fieldsPanel.Controls.Add(_confirmMismatchLabel);
+        _fieldsPanel.Controls.Add(_confirmPasswordGroup);
+        _fieldsPanel.Controls.Add(_passwordHintLabel);
+        _fieldsPanel.Controls.Add(_strengthPanel);
+        _fieldsPanel.Controls.Add(passwordGroup);
+        _fieldsPanel.Controls.Add(emailGroup);
+        _fieldsPanel.Controls.Add(_fullNameGroup);
+        _fieldsPanel.Controls.Add(_submitButton);
 
-        rightPanel.Controls.Add(fieldsPanel);
-        rightPanel.Controls.Add(headingPanel);
-        rightPanel.Controls.Add(_tabHeaderPanel);
+        _rightPanel.Controls.Add(_fieldsPanel);
+        _rightPanel.Controls.Add(_headingPanel);
+        _rightPanel.Controls.Add(_tabHeaderPanel);
 
-        Controls.Add(rightPanel);
-        Controls.Add(brandPanel);
+        Controls.Add(_rightPanel);
+        Controls.Add(_brandPanel);
 
         AcceptButton = _submitButton;
         SetMode(registerMode: false);
+        ApplyTheme();
+        ThemePalette.ThemeChanged += OnThemeChanged;
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        ThemePalette.ThemeChanged -= OnThemeChanged;
         _appIcon.Dispose();
         base.OnFormClosed(e);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
+
+    private void ApplyTheme()
+    {
+        var p = ThemePalette.Current;
+        BackColor = p.PageBackground;
+        _brandPanel.BackColor = p.SidebarBackground;
+        _brandPanel.Invalidate();
+
+        _rightPanel.BackColor = p.Surface;
+        _tabHeaderPanel.BackColor = p.Surface;
+        _themeToggleButton.Parent!.BackColor = p.Surface;
+        _headingPanel.BackColor = p.Surface;
+        _fieldsPanel.BackColor = p.Surface;
+        _strengthPanel.BackColor = p.Surface;
+        _optionsRow.BackColor = p.Surface;
+        _kvkkRow.BackColor = p.Surface;
+
+        foreach (var w in _fieldWrappers) w.BackColor = p.Surface;
+        foreach (var l in _fieldLabels) l.Appearance.ForeColor = p.TextPrimary;
+
+        _formTitleLabel.Appearance.ForeColor = p.TextPrimary;
+        _formSubtitleLabel.Appearance.ForeColor = p.TextSecondary;
+        _passwordHintLabel.Appearance.ForeColor = p.TextSecondary;
+        _confirmMismatchLabel.Appearance.ForeColor = p.CriticalFore;
+        _capsLockLabel.Appearance.ForeColor = p.WarningFore;
+        _errorLabel.Appearance.ForeColor = p.CriticalFore;
+        _kvkkDetailLink.Appearance.ForeColor = p.Primary;
+
+        DesignSystem.StyleInput(_fullNameEdit);
+        DesignSystem.StyleInput(_emailEdit);
+        DesignSystem.StyleInput(_passwordEdit);
+        DesignSystem.StyleInput(_confirmPasswordEdit);
+        _eyeButton.ImageOptions.SvgImage = SvgIcons.Get(_passwordVisible ? "eye-off" : "eye", p.TextSecondary);
+
+        DesignSystem.StyleCheckEdit(_rememberMeCheck);
+        DesignSystem.StyleCheckEdit(_kvkkCheck);
+        DesignSystem.StylePrimaryButton(_submitButton);
+        DesignSystem.StyleSecondaryButton(_themeToggleButton);
+
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        _themeToggleButton.Text = isDark ? "Açık Tema" : "Koyu Tema";
+        _themeToggleButton.ImageOptions.SvgImage = SvgIcons.Get(isDark ? "sun" : "moon", p.TextPrimary);
+
+        SetMode(_isRegisterMode);
+        _strengthPanel.Invalidate();
     }
 
     private void TogglePasswordVisibility()
@@ -605,7 +687,7 @@ public sealed class AuthForm : XtraForm
         _errorLabel.Visible = true;
     }
 
-    private static (Panel Container, TextEdit Edit) CreateTextField(string label, string placeholder)
+    private (Panel Container, TextEdit Edit) CreateTextField(string label, string placeholder)
     {
         var edit = new TextEdit { Dock = DockStyle.Top };
         edit.Properties.NullValuePrompt = placeholder;
@@ -614,7 +696,7 @@ public sealed class AuthForm : XtraForm
         return (WrapField(label, edit), edit);
     }
 
-    private static Panel WrapField(string labelText, Control input)
+    private Panel WrapField(string labelText, Control input)
     {
         var wrapper = new Panel
         {
@@ -639,6 +721,8 @@ public sealed class AuthForm : XtraForm
 
         wrapper.Controls.Add(input);
         wrapper.Controls.Add(label);
+        _fieldWrappers.Add(wrapper);
+        _fieldLabels.Add(label);
         return wrapper;
     }
 
