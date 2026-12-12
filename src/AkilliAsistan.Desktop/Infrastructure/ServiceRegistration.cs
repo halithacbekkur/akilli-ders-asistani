@@ -1,3 +1,4 @@
+using System.Net.Http;
 using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Data.Context;
 using AkilliAsistan.Desktop.Forms;
@@ -24,6 +25,7 @@ public static class ServiceRegistration
 
         var services = new ServiceCollection();
         services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(45) });
 
         var rawConnection = configuration.GetConnectionString("DefaultConnection")
             ?? configuration["DATABASE_URL"];
@@ -42,6 +44,23 @@ public static class ServiceRegistration
             services.AddScoped<IAssignmentService, AssignmentService>();
             services.AddScoped<IDashboardService, DashboardService>();
             services.AddScoped<INotificationCoordinator, NotificationCoordinator>();
+
+            string? initialGeminiKey = configuration["Gemini:ApiKey"]
+                ?? configuration["GEMINI_API_KEY"]
+                ?? GeminiKeyStore.TryLoad();
+            string geminiModel = configuration["Gemini:Model"] ?? "gemini-3.8-flash";
+
+            services.AddScoped<GeminiAiService>(sp => new GeminiAiService(
+                sp.GetRequiredService<ICourseService>(),
+                sp.GetRequiredService<IScheduleService>(),
+                sp.GetRequiredService<IAttendanceService>(),
+                sp.GetRequiredService<IExamService>(),
+                sp.GetRequiredService<IAssignmentService>(),
+                sp.GetRequiredService<HttpClient>(),
+                initialGeminiKey,
+                geminiModel));
+            services.AddScoped<IAiScheduleParser>(sp => sp.GetRequiredService<GeminiAiService>());
+            services.AddScoped<IAcademicAdvisorService>(sp => sp.GetRequiredService<GeminiAiService>());
         }
 
         services.AddSingleton<IUserSession, UserSession>();
@@ -55,6 +74,7 @@ public static class ServiceRegistration
         services.AddTransient<ExamsView>();
         services.AddTransient<AssignmentsView>();
         services.AddTransient<ExamsAndAssignmentsView>();
+        services.AddTransient<AiAssistantView>();
         services.AddTransient<SettingsView>();
         services.AddTransient<MainForm>();
 

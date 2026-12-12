@@ -26,6 +26,7 @@ public sealed class MainForm : XtraForm
     private readonly ScheduleView _scheduleView;
     private readonly AttendanceView _attendanceView;
     private readonly ExamsAndAssignmentsView _examsAndAssignmentsView;
+    private readonly AiAssistantView _aiAssistantView;
     private readonly SettingsView _settingsView;
     private readonly IUserSession _session;
     private readonly DesktopNotificationChannel _desktopChannel;
@@ -73,6 +74,7 @@ public sealed class MainForm : XtraForm
         ScheduleView scheduleView,
         AttendanceView attendanceView,
         ExamsAndAssignmentsView examsAndAssignmentsView,
+        AiAssistantView aiAssistantView,
         SettingsView settingsView,
         IUserSession session,
         DesktopNotificationChannel desktopChannel,
@@ -85,6 +87,7 @@ public sealed class MainForm : XtraForm
         _scheduleView = scheduleView;
         _attendanceView = attendanceView;
         _examsAndAssignmentsView = examsAndAssignmentsView;
+        _aiAssistantView = aiAssistantView;
         _settingsView = settingsView;
         _session = session;
         _desktopChannel = desktopChannel;
@@ -465,6 +468,7 @@ public sealed class MainForm : XtraForm
         _attendanceView.AttendanceChanged += async (_, _) => await RefreshAllModulesAsync();
         _attendanceView.TestNotificationRequested += (_, _) => ShowDemoNotification();
         _examsAndAssignmentsView.DataChanged += async (_, _) => await RefreshAllModulesAsync();
+        _aiAssistantView.ScheduleImported += async (_, _) => await RefreshAllModulesAsync();
         _settingsView.SettingsUpdated += async (_, _) => await RefreshAllModulesAsync();
         _settingsView.LogoutRequested += (_, _) => PerformLogout();
 
@@ -537,6 +541,7 @@ public sealed class MainForm : XtraForm
         await _scheduleView.RefreshDataAsync();
         await _attendanceView.RefreshDataAsync();
         await _examsAndAssignmentsView.RefreshDataAsync();
+        await _aiAssistantView.RefreshDataAsync();
         await _settingsView.RefreshDataAsync();
         await UpdateBellBadgeAsync(now);
     }
@@ -751,7 +756,7 @@ public sealed class MainForm : XtraForm
         AddNavItem(mainGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "schedule", _scheduleView);
         AddNavItem(mainGroup, "attendance", "Devamsızlık Takibi", "Ders bazlı devamsızlık kayıtları, bekleyen yoklamalar ve geçmiş", "attendance", _attendanceView);
         AddNavItem(mainGroup, "exams-assignments", "Sınavlar ve Ödevler", "Yaklaşan sınav tarihleri ve ödev teslimleri", "assignments", _examsAndAssignmentsView);
-        AddNavItem(mainGroup, "ai-import", "AI Asistan", "Ders programın, devamsızlık risklerin ve sınav takviminle bağlantılı danışman", "ai-import", new PlaceholderPageView("Yapay Zekâ Asistanı", "Gemini API destekli ders programı aktarma ve akademik danışman modülü Faz B (Aşama 6) ile aktif edilecektir."));
+        AddNavItem(mainGroup, "ai-import", "AI Asistan", "Ders programın, devamsızlık risklerin ve sınav takviminle bağlantılı danışman", "ai-import", _aiAssistantView);
 
         AddNavItem(toolsGroup, "settings", "Ayarlar", "Hesap, tema ve varsayılan hatırlatma süresi", "settings", _settingsView);
 
