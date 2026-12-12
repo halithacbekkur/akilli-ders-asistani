@@ -886,9 +886,25 @@ public sealed class AuthForm : XtraForm
         _themeToggleButton.Text = isDark ? "Açık Tema" : "Koyu Tema";
         _themeToggleButton.ImageOptions.SvgImage = SvgIcons.Get(isDark ? "sun" : "moon", p.TextPrimary);
 
-        SetMode(_isRegisterMode);
+        UpdateTabStyles();
+        SetFieldError(_confirmPasswordEdit, _confirmMismatchLabel.Visible);
         _strengthPanel.Invalidate();
         _canvasPanel.Invalidate();
+    }
+
+    private void UpdateTabStyles()
+    {
+        _loginTabLabel.Appearance.Font = _isRegisterMode ? ThemeTypography.Body : ThemeTypography.BodyStrong;
+        _loginTabLabel.Appearance.ForeColor = _isRegisterMode ? ThemePalette.TextSecondary : ThemePalette.Primary;
+        _loginTabLabel.Appearance.Options.UseFont = true;
+        _loginTabLabel.Appearance.Options.UseForeColor = true;
+
+        _registerTabLabel.Appearance.Font = _isRegisterMode ? ThemeTypography.BodyStrong : ThemeTypography.Body;
+        _registerTabLabel.Appearance.ForeColor = _isRegisterMode ? ThemePalette.Primary : ThemePalette.TextSecondary;
+        _registerTabLabel.Appearance.Options.UseFont = true;
+        _registerTabLabel.Appearance.Options.UseForeColor = true;
+
+        _tabHeaderPanel.Invalidate();
     }
 
     private void TogglePasswordVisibility()
@@ -1032,17 +1048,7 @@ public sealed class AuthForm : XtraForm
         UpdatePasswordStrength();
         UpdateSubmitEnabledState();
 
-        _loginTabLabel.Appearance.Font = registerMode ? ThemeTypography.Body : ThemeTypography.BodyStrong;
-        _loginTabLabel.Appearance.ForeColor = registerMode ? ThemePalette.TextSecondary : ThemePalette.Primary;
-        _loginTabLabel.Appearance.Options.UseFont = true;
-        _loginTabLabel.Appearance.Options.UseForeColor = true;
-
-        _registerTabLabel.Appearance.Font = registerMode ? ThemeTypography.BodyStrong : ThemeTypography.Body;
-        _registerTabLabel.Appearance.ForeColor = registerMode ? ThemePalette.Primary : ThemePalette.TextSecondary;
-        _registerTabLabel.Appearance.Options.UseFont = true;
-        _registerTabLabel.Appearance.Options.UseForeColor = true;
-
-        _tabHeaderPanel.Invalidate();
+        UpdateTabStyles();
 
         if (registerMode)
         {

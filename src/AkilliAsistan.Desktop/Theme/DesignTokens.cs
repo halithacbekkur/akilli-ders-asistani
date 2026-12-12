@@ -1,5 +1,6 @@
 using System.Drawing.Text;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace AkilliAsistan.Desktop.Theme;
 
@@ -169,6 +170,19 @@ public static class ThemePalette
         }
     }
 
+    private const int WmSetRedraw = 0x000B;
+    private const uint RdwInvalidate = 0x0001;
+    private const uint RdwErase = 0x0004;
+    private const uint RdwAllChildren = 0x0080;
+    private const uint RdwUpdateNow = 0x0100;
+    private const uint RdwFrame = 0x0400;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
+
     public static void SetMode(AppThemeMode mode)
     {
         if (CurrentMode == mode)
@@ -177,9 +191,46 @@ public static class ThemePalette
         }
 
         CurrentMode = mode;
-        SaveMode(mode);
-        DesignSystem.ApplyDevExpressSkin(mode);
-        ThemeChanged?.Invoke(null, EventArgs.Empty);
+        _ = Task.Run(() => SaveMode(mode));
+
+        var openForms = new List<Form>();
+        foreach (Form form in Application.OpenForms)
+        {
+            if (form is { IsDisposed: false, IsHandleCreated: true, Visible: true })
+            {
+                openForms.Add(form);
+            }
+        }
+
+        foreach (var form in openForms)
+        {
+            SendMessage(form.Handle, WmSetRedraw, IntPtr.Zero, IntPtr.Zero);
+            form.SuspendLayout();
+        }
+
+        try
+        {
+            DesignSystem.ApplyDevExpressSkin(mode);
+            ThemeChanged?.Invoke(null, EventArgs.Empty);
+        }
+        finally
+        {
+            foreach (var form in openForms)
+            {
+                if (form.IsDisposed || !form.IsHandleCreated)
+                {
+                    continue;
+                }
+
+                form.ResumeLayout(performLayout: true);
+                SendMessage(form.Handle, WmSetRedraw, new IntPtr(1), IntPtr.Zero);
+                RedrawWindow(
+                    form.Handle,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    RdwErase | RdwFrame | RdwInvalidate | RdwAllChildren | RdwUpdateNow);
+            }
+        }
     }
 
     public static void ToggleMode()
