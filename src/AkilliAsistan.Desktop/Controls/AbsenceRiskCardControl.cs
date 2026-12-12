@@ -164,15 +164,10 @@ public sealed class AbsenceRiskCardControl : Control
 
             DesignSystem.DrawPill(g, pillX, y + 2, pillW, 22, riskLabel, pillBack, pillFore);
 
-            // Segmentli devamsızlık barı + kalan hak metni
-            string remainText = item.RemainingAbsences < 0
-                ? $"Sınır {Math.Abs(item.RemainingAbsences)} aşıldı"
-                : (item.RemainingAbsences == 0 ? "Hak kalmadı" : $"{item.RemainingAbsences} hak kaldı");
-
-            int remainW = 92;
-            int barTotalW = Math.Max(60, Width - pad * 2 - remainW - 10);
-            int barY = y + 31;
-            int barH = 7;
+            // Tam genişlikli segmentli devamsızlık barı (Stitch)
+            int barTotalW = Math.Max(60, Width - pad * 2);
+            int barY = y + 30;
+            int barH = 6;
 
             int totalSegments = Math.Clamp(item.MaxAllowedAbsences, 1, 10);
             int filledSegments = item.MaxAllowedAbsences > 0
@@ -195,14 +190,6 @@ public sealed class AbsenceRiskCardControl : Control
                 using var segBrush = new SolidBrush(s < filledSegments ? fillColor : p.RingTrack);
                 g.FillPath(segBrush, segPath);
             }
-
-            TextRenderer.DrawText(
-                g,
-                remainText,
-                ThemeTypography.Caption,
-                new Rectangle(Width - pad - remainW, barY - 5, remainW, 18),
-                item.RemainingAbsences <= 0 ? p.CriticalFore : p.TextSecondary,
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
 
             y += rowH;
         }

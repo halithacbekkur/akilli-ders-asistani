@@ -89,8 +89,8 @@ public sealed class DashboardView : XtraUserControl
         _attendanceRateCard = new KpiCardControl { Dock = DockStyle.Fill, Margin = Padding.Empty };
 
         _todayLessonsCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "schedule");
-        _pendingAttendanceCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
-        _riskyCoursesCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "courses");
+        _pendingAttendanceCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "courses");
+        _riskyCoursesCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
         _attendanceRateCard.CardClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
 
         _toolTip = new ToolTip();
@@ -137,6 +137,7 @@ public sealed class DashboardView : XtraUserControl
         };
         _timelineControl.ViewAllClicked += (_, _) => NavigationRequested?.Invoke(this, "schedule");
         _timelineControl.PendingAttendanceClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
+        _timelineControl.QuickAttendanceClicked += (_, _) => NavigationRequested?.Invoke(this, "attendance");
 
         _weeklyStrip = new WeeklySummaryStripControl
         {
@@ -240,9 +241,13 @@ public sealed class DashboardView : XtraUserControl
             ? Math.Round(totalAttended * 100.0 / (totalAttended + totalAbsent), 0)
             : 100;
 
-        _todayLessonsCard.SetIconKpi("schedule", summary.TodaySlots.Count.ToString(), "Bugünkü Ders");
-        _pendingAttendanceCard.SetIconKpi("attendance", summary.PendingAttendances.Count.ToString(), "Yoklama Bekliyor");
-        _riskyCoursesCard.SetIconKpi("courses", summary.RiskyCourses.Count.ToString(), "Riskli Ders");
+        _todayLessonsCard.SetIconKpi("schedule", summary.TodaySlots.Count.ToString(), "Bugünkü Ders", KpiCardTone.Primary);
+        _pendingAttendanceCard.SetIconKpi("courses", courses.Count.ToString(), "Toplam Ders", KpiCardTone.NeutralInLight);
+        _riskyCoursesCard.SetIconKpi(
+            "warning",
+            summary.RiskyCourses.Count.ToString(),
+            "Riskli Ders",
+            summary.RiskyCourses.Count > 0 ? KpiCardTone.Error : KpiCardTone.Primary);
         _attendanceRateCard.SetRingKpi(rate, "Devam Oranı");
 
         var timelineItems = summary.TodaySlots.Select(s =>
@@ -283,26 +288,35 @@ public sealed class DashboardView : XtraUserControl
         _absenceRiskCard.SetData(riskItems);
 
         var tr = new CultureInfo("tr-TR");
-        var upcomingItems = new List<CompactListItem>();
-        foreach (var e in summary.UpcomingExams.Take(2))
+        var upcomingCombined = new List<(DateTime Due, CompactListItem Item)>();
+        foreach (var e in summary.UpcomingExams)
         {
             int daysLeft = Math.Max(0, (e.ExamDate.Date - now.Date).Days);
-            upcomingItems.Add(new CompactListItem(
-                e.Title,
-                $"Sınav • {e.ExamDate.ToString("dd MMMM • HH:mm", tr)}",
+            string title = string.IsNullOrWhiteSpace(e.CourseName)
+                ? e.Title
+                : $"{e.Title} · {e.CourseName}";
+            upcomingCombined.Add((e.ExamDate, new CompactListItem(
+                title,
+                $"Sınav · {e.ExamDate.ToString("dd MMMM · HH:mm", tr)}",
                 $"{daysLeft} gün kaldı",
-                daysLeft <= 7 ? CompactBadgeTone.Critical : CompactBadgeTone.Info));
+                daysLeft <= 6 ? CompactBadgeTone.Critical : CompactBadgeTone.Info)));
         }
-        foreach (var a in summary.PendingAssignments.Take(2))
+        foreach (var a in summary.PendingAssignments)
         {
             int daysLeft = Math.Max(0, (a.DueDate.Date - now.Date).Days);
-            upcomingItems.Add(new CompactListItem(
+            upcomingCombined.Add((a.DueDate, new CompactListItem(
                 a.Title,
-                $"Ödev • {a.DueDate.ToString("dd MMMM • HH:mm", tr)}",
+                $"Ödev · {a.DueDate.ToString("dd MMMM · HH:mm", tr)}",
                 $"{daysLeft} gün kaldı",
-                daysLeft <= 3 ? CompactBadgeTone.Warning : CompactBadgeTone.Safe));
+                daysLeft <= 4 ? CompactBadgeTone.Warning : CompactBadgeTone.Safe)));
         }
-        _examsCard.SetData("exams", "Yaklaşan Sınav ve Ödevler", upcomingItems.Take(3).ToList());
+
+        var sortedUpcoming = upcomingCombined
+            .OrderBy(x => x.Due)
+            .Take(3)
+            .Select(x => x.Item)
+            .ToList();
+        _examsCard.SetData("exams", "Yaklaşan Sınav ve Ödevler", sortedUpcoming);
     }
 
     private void LoadPreviewData(DateTime now)
@@ -336,9 +350,9 @@ public sealed class DashboardView : XtraUserControl
         int pendingCount = previewLessons.Count(l => l.Status == DailyLessonStatus.PendingAttendance);
         int riskyCount = previewRisks.Count(r => r.RiskLevel >= AbsenceRiskLevel.Warning);
 
-        _todayLessonsCard.SetIconKpi("schedule", previewLessons.Count.ToString(), "Bugünkü Ders");
-        _pendingAttendanceCard.SetIconKpi("attendance", pendingCount.ToString(), "Yoklama Bekliyor");
-        _riskyCoursesCard.SetIconKpi("courses", riskyCount.ToString(), "Riskli Ders");
+        _todayLessonsCard.SetIconKpi("schedule", previewLessons.Count.ToString(), "Bugünkü Ders", KpiCardTone.Primary);
+        _pendingAttendanceCard.SetIconKpi("courses", previewRisks.Count.ToString(), "Toplam Ders", KpiCardTone.NeutralInLight);
+        _riskyCoursesCard.SetIconKpi("warning", riskyCount.ToString(), "Riskli Ders", riskyCount > 0 ? KpiCardTone.Error : KpiCardTone.Primary);
         _attendanceRateCard.SetRingKpi(86, "Devam Oranı");
 
         var nextSlot = rawPreviewSlots.FirstOrDefault(s => s.Start > nowTime);

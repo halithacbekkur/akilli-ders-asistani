@@ -4,14 +4,22 @@ using DevExpress.Utils.Svg;
 
 namespace AkilliAsistan.Desktop.Controls;
 
+public enum KpiCardTone
+{
+    Primary,
+    NeutralInLight,
+    Error
+}
+
 /// <summary>
-/// İkonlu veya dairesel devam halkalı (donut) modern KPI kartı.
+/// İkonlu veya dairesel devam halkalı (donut) modern KPI kartı (Stitch koyu/açık tema).
 /// </summary>
 public sealed class KpiCardControl : Control
 {
     private string _iconKey = "schedule";
     private string _valueText = "0";
     private string _labelText = string.Empty;
+    private KpiCardTone _tone = KpiCardTone.Primary;
     private bool _isRingMode;
     private double _ringPercent;
     private bool _hovered;
@@ -42,12 +50,13 @@ public sealed class KpiCardControl : Control
 
     private void OnThemeChanged(object? sender, EventArgs e) => Invalidate();
 
-    public void SetIconKpi(string iconKey, string valueText, string labelText)
+    public void SetIconKpi(string iconKey, string valueText, string labelText, KpiCardTone tone = KpiCardTone.Primary)
     {
         _isRingMode = false;
         _iconKey = iconKey;
         _valueText = valueText;
         _labelText = labelText;
+        _tone = tone;
         Invalidate();
     }
 
@@ -87,10 +96,20 @@ public sealed class KpiCardControl : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(p.PageBackground);
 
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        bool ringLightHighlight = _isRingMode && !isDark;
+
         var cardRect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        Color cardFillColor = ringLightHighlight
+            ? p.PrimarySoft
+            : (_hovered ? p.SurfaceSubtle : p.Surface);
+        Color cardBorderColor = ringLightHighlight
+            ? (_hovered ? p.Primary : p.CalloutBorder)
+            : (_hovered ? p.Primary : p.Border);
+
         using (var path = ModernCardPanel.CreateRoundedPath(cardRect, ThemeSpacing.CardCornerRadius))
-        using (var fill = new SolidBrush(_hovered ? p.SurfaceSubtle : p.Surface))
-        using (var border = new Pen(_hovered ? p.Primary : p.Border, 1f))
+        using (var fill = new SolidBrush(cardFillColor))
+        using (var border = new Pen(cardBorderColor, 1f))
         {
             g.FillPath(fill, path);
             g.DrawPath(border, path);
@@ -101,10 +120,11 @@ public sealed class KpiCardControl : Control
 
         if (_isRingMode)
         {
-            int ringSize = 48;
+            int ringSize = 40;
             var ringRect = new RectangleF(leftPad, centerY - ringSize / 2f, ringSize, ringSize);
-            using var trackPen = new Pen(p.RingTrack, 5.5f);
-            using var progPen = new Pen(p.RingProgress, 5.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            Color trackColor = ringLightHighlight ? p.Surface : p.RingTrack;
+            using var trackPen = new Pen(trackColor, 4.5f);
+            using var progPen = new Pen(p.RingProgress, 4.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             g.DrawEllipse(trackPen, ringRect);
             float sweep = (float)(360.0 * (_ringPercent / 100.0));
             if (sweep > 0.5f)
@@ -114,46 +134,59 @@ public sealed class KpiCardControl : Control
         }
         else
         {
-            int boxSize = 44;
+            int boxSize = 40;
             var boxRect = new RectangleF(leftPad, centerY - boxSize / 2f, boxSize, boxSize);
-            using var boxPath = ModernCardPanel.CreateRoundedPath(boxRect, 9f);
-            using var boxBrush = new SolidBrush(p.PrimarySoft);
-            g.FillPath(boxBrush, boxPath);
 
-            var svg = SvgIcons.Get(_iconKey, p.Primary);
-            using var bmp = SvgBitmap.Create(svg).Render(new Size(22, 22), null);
-            g.DrawImage(bmp, leftPad + (boxSize - 22) / 2, centerY - 11, 22, 22);
+            (Color tileBack, Color tileBorder, Color iconFore) = _tone switch
+            {
+                KpiCardTone.Error => (p.CriticalBack, Color.FromArgb(90, p.CriticalFore), p.CriticalFore),
+                KpiCardTone.NeutralInLight when !isDark => (p.SurfaceSubtle, p.Border, p.TextSecondary),
+                _ => (p.PrimarySoft, p.CalloutBorder, p.Primary)
+            };
+
+            using var boxPath = ModernCardPanel.CreateRoundedPath(boxRect, 8f);
+            using var boxBrush = new SolidBrush(tileBack);
+            using var boxPen = new Pen(tileBorder, 1f);
+            g.FillPath(boxBrush, boxPath);
+            g.DrawPath(boxPen, boxPath);
+
+            var svg = SvgIcons.Get(_iconKey, iconFore);
+            using var bmp = SvgBitmap.Create(svg).Render(new Size(20, 20), null);
+            g.DrawImage(bmp, leftPad + (boxSize - 20) / 2, centerY - 10, 20, 20);
         }
 
-        int textX = leftPad + (_isRingMode ? 62 : 58);
-        int rightArrowSpace = _isRingMode ? 12 : 34;
+        int textX = leftPad + 52;
+        int rightArrowSpace = 34;
         int textWidth = Math.Max(40, Width - textX - rightArrowSpace);
+
+        Color valueColor = _tone == KpiCardTone.Error && !_isRingMode
+            ? p.CriticalFore
+            : (ringLightHighlight ? p.Primary : p.TextPrimary);
+        Color labelColor = ringLightHighlight ? Color.FromArgb(19, 78, 74) : p.TextSecondary;
+        Color arrowColor = ringLightHighlight ? Color.FromArgb(19, 78, 74) : (_hovered ? p.Primary : p.TextMuted);
 
         TextRenderer.DrawText(
             g,
             _valueText,
             ThemeTypography.KpiValue,
-            new Rectangle(textX, centerY - 30, textWidth, 40),
-            p.TextPrimary,
+            new Rectangle(textX, centerY - 26, textWidth, 34),
+            valueColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
         TextRenderer.DrawText(
             g,
             _labelText,
             ThemeTypography.Caption,
-            new Rectangle(textX, centerY + 10, textWidth, 22),
-            p.TextSecondary,
+            new Rectangle(textX, centerY + 8, textWidth, 20),
+            labelColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
-        if (!_isRingMode)
-        {
-            TextRenderer.DrawText(
-                g,
-                "→",
-                ThemeTypography.SectionTitle,
-                new Rectangle(Width - 32, centerY - 12, 20, 24),
-                _hovered ? p.Primary : p.TextMuted,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        }
+        TextRenderer.DrawText(
+            g,
+            "→",
+            ThemeTypography.SectionTitle,
+            new Rectangle(Width - 32, centerY - 12, 20, 24),
+            arrowColor,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 }
