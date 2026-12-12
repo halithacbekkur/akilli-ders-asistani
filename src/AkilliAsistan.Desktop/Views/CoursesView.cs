@@ -68,16 +68,17 @@ public sealed class CoursesView : XtraUserControl
         _filterButtonsPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Left,
-            Width = 362,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
             Padding = new Padding(8, 0, 0, 0)
         };
 
-        _filterAllBtn = CreateFilterButton("Tümü (0)", "all", 78);
-        _filterSafeBtn = CreateFilterButton("Güvenli (0)", "safe", 88);
-        _filterWarningBtn = CreateFilterButton("Dikkat (0)", "warning", 82);
-        _filterCriticalBtn = CreateFilterButton("Sınır Aşıldı (0)", "critical", 102);
+        _filterAllBtn = CreateFilterButton("Tümü (0)", "all", 82);
+        _filterSafeBtn = CreateFilterButton("Güvenli (0)", "safe", 94);
+        _filterWarningBtn = CreateFilterButton("Dikkat (0)", "warning", 88);
+        _filterCriticalBtn = CreateFilterButton("Sınır Aşıldı (0)", "critical", 122);
 
         _filterButtonsPanel.Controls.Add(_filterAllBtn);
         _filterButtonsPanel.Controls.Add(_filterSafeBtn);
