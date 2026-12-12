@@ -72,8 +72,8 @@ public sealed class CoursesView : XtraUserControl
         _searchBox = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 300,
-            Padding = new Padding(8, 4, 8, 4)
+            Width = 340,
+            Padding = new Padding(10, 6, 10, 6)
         };
         _searchBox.Paint += (_, e) =>
         {
@@ -88,15 +88,15 @@ public sealed class CoursesView : XtraUserControl
             g.DrawPath(border, path);
         };
 
-        _searchIconPanel = new Panel { Dock = DockStyle.Left, Width = 24 };
+        _searchIconPanel = new Panel { Dock = DockStyle.Left, Width = 22 };
         _searchIconPanel.Paint += (_, e) =>
         {
             var svg = SvgIcons.Get("search", ThemePalette.TextMuted);
             using var bmp = SvgBitmap.Create(svg).Render(new Size(15, 15), null);
-            e.Graphics.DrawImage(bmp, 3, (_searchIconPanel.Height - 15) / 2, 15, 15);
+            e.Graphics.DrawImage(bmp, 1, (_searchIconPanel.Height - 15) / 2, 15, 15);
         };
 
-        var searchEditHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(2, 4, 0, 0) };
+        var searchEditHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4, 1, 0, 0) };
         _searchEdit = new TextEdit { Dock = DockStyle.Fill };
         _searchEdit.Properties.BorderStyle = BorderStyles.NoBorder;
         _searchEdit.Properties.NullValuePrompt = "Ders adı, kodu veya öğretim üyesi ara...";
@@ -126,7 +126,7 @@ public sealed class CoursesView : XtraUserControl
             Height = 36,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(3),
+            Padding = new Padding(4, 4, 4, 4),
             Margin = new Padding(0, 0, 10, 0)
         };
         _filterContainer.Paint += (_, e) =>
@@ -291,9 +291,11 @@ public sealed class CoursesView : XtraUserControl
         SimpleButton[] buttons = { _filterAllBtn, _filterSafeBtn, _filterWarningBtn, _filterCriticalBtn };
         foreach (var btn in buttons)
         {
-            DesignSystem.StyleSecondaryButton(btn);
             bool active = string.Equals(btn.Tag as string, _activeRiskFilter, StringComparison.Ordinal);
             Color activeBg = isDark ? p.PrimarySoft : p.Surface;
+            btn.ButtonStyle = BorderStyles.UltraFlat;
+            btn.ShowFocusRectangle = DevExpress.Utils.DefaultBoolean.False;
+            btn.Height = 26;
             btn.Appearance.BackColor = active ? activeBg : p.SurfaceSubtle;
             btn.Appearance.BorderColor = active ? (isDark ? p.CalloutBorder : p.Border) : p.SurfaceSubtle;
             btn.Appearance.ForeColor = active ? p.Primary : p.TextSecondary;
@@ -302,6 +304,10 @@ public sealed class CoursesView : XtraUserControl
             btn.Appearance.Options.UseBorderColor = true;
             btn.Appearance.Options.UseForeColor = true;
             btn.Appearance.Options.UseFont = true;
+            btn.AppearanceHovered.BackColor = active ? activeBg : p.SurfaceHover;
+            btn.AppearanceHovered.ForeColor = active ? p.Primary : p.TextPrimary;
+            btn.AppearanceHovered.Options.UseBackColor = true;
+            btn.AppearanceHovered.Options.UseForeColor = true;
         }
     }
 
