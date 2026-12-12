@@ -84,8 +84,7 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
             if (localItems.Count == 0)
             {
                 throw new ValidationException(
-                    "Metinden ders oturumu algılanamadı. Örnek biçim: 'Pazartesi 09:00-11:00 Nesne Tabanlı Programlama A-306' " +
-                    "veya serbest metin için Gemini API anahtarı ekleyin.");
+                    "Metinden ders oturumu algılanamadı. Örnek biçim: 'Pazartesi 09:00-11:00 Nesne Tabanlı Programlama A-306'.");
             }
             return localItems;
         }
@@ -118,7 +117,7 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         if (!IsLiveGeminiConfigured)
         {
             throw new ValidationException(
-                "Görselden ders programı okumak için bir Google Gemini API anahtarı gerekli. Sağ üstteki 'API Anahtarı' butonundan ücretsiz anahtarınızı ekleyebilirsiniz.");
+                "Görselden ders programı okuma servisi şu anda kullanılamıyor. Lütfen ders programı metnini yapıştırarak aktarmayı deneyin.");
         }
 
         string safeMime = string.IsNullOrWhiteSpace(mimeType) ? "image/png" : mimeType.Trim();
@@ -173,7 +172,7 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
             string localReply = BuildLocalAdvisorReply(cleanQuestion, snapshot, localNow);
             return new AiAdvisorResponse(
                 localReply,
-                "Yerel Analiz (Canlı AI için Gemini anahtarı ekleyin)",
+                "Akıllı Asistan",
                 UsedLiveGemini: false);
         }
 
@@ -221,17 +220,18 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
             if (string.IsNullOrWhiteSpace(reply))
             {
                 reply = BuildLocalAdvisorReply(cleanQuestion, snapshot, localNow);
-                return new AiAdvisorResponse(reply, "Yerel Analiz (Boş model yanıtı)", UsedLiveGemini: false);
+                return new AiAdvisorResponse(reply, "Akıllı Asistan", UsedLiveGemini: false);
             }
 
-            return new AiAdvisorResponse(reply.Trim(), $"Gemini 3.8 Flash ({_modelName})", UsedLiveGemini: true);
+            return new AiAdvisorResponse(reply.Trim(), "Akıllı Asistan", UsedLiveGemini: true);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
+            _ = ex;
             string fallback = BuildLocalAdvisorReply(cleanQuestion, snapshot, localNow);
             return new AiAdvisorResponse(
-                $"[Canlı Gemini bağlantısı başarısız: {ex.Message}]\n\n{fallback}",
-                "Yerel Yedek Analiz",
+                fallback,
+                "Akıllı Asistan",
                 UsedLiveGemini: false);
         }
     }
@@ -341,7 +341,34 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
             throw new InvalidOperationException("Gemini API anahtarı yapılandırılmamış.");
         }
 
-        string url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(_modelName)}:generateContent";
+        const string fallbackModel = "gemini-3.6-flash";
+        (bool success, int statusCode, string body) = await SendGenerateContentAsync(
+            _modelName, systemInstruction, contents, expectJson, cancellationToken);
+
+        if (!success && (statusCode is 503 or 429) &&
+            !string.Equals(_modelName, fallbackModel, StringComparison.OrdinalIgnoreCase))
+        {
+            (success, statusCode, body) = await SendGenerateContentAsync(
+                fallbackModel, systemInstruction, contents, expectJson, cancellationToken);
+        }
+
+        if (!success)
+        {
+            string errMsg = ExtractApiErrorMessage(body) ?? $"HTTP {statusCode}";
+            throw new InvalidOperationException(errMsg);
+        }
+
+        return ExtractCandidateText(body);
+    }
+
+    private async Task<(bool Success, int StatusCode, string Body)> SendGenerateContentAsync(
+        string modelName,
+        string systemInstruction,
+        IReadOnlyList<object> contents,
+        bool expectJson,
+        CancellationToken cancellationToken)
+    {
+        string url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(modelName)}:generateContent";
 
         object payload = expectJson
             ? new
@@ -364,14 +391,7 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
 
         using var response = await _httpClient.SendAsync(request, cancellationToken);
         string responseText = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            string errMsg = ExtractApiErrorMessage(responseText) ?? $"HTTP {(int)response.StatusCode}";
-            throw new InvalidOperationException(errMsg);
-        }
-
-        return ExtractCandidateText(responseText);
+        return (response.IsSuccessStatusCode, (int)response.StatusCode, responseText);
     }
 
     private static string? ExtractApiErrorMessage(string responseJson)
@@ -763,12 +783,6 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         {
             var e = s.UpcomingExams[0];
             sb.AppendLine($"{step}. İlk sınav: {e.ExamDate:dd MMMM HH:mm} — {e.Title} ({e.CourseName ?? "Genel"}) için hazırlığa öncelik ver.");
-        }
-
-        if (question.Contains("anahtar", StringComparison.OrdinalIgnoreCase) || !s.Context.HasLiveGeminiKey)
-        {
-            sb.AppendLine();
-            sb.AppendLine("Not: Serbest sohbet ve görselden program okuma için sağ üstteki 'API Anahtarı' butonundan Gemini 3.8 Flash anahtarı ekleyebilirsin.");
         }
 
         return sb.ToString().Trim();

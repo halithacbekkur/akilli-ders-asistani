@@ -46,8 +46,7 @@ public static class ServiceRegistration
             services.AddScoped<INotificationCoordinator, NotificationCoordinator>();
 
             string? initialGeminiKey = configuration["Gemini:ApiKey"]
-                ?? configuration["GEMINI_API_KEY"]
-                ?? GeminiKeyStore.TryLoad();
+                ?? configuration["GEMINI_API_KEY"];
             string geminiModel = configuration["Gemini:Model"] ?? "gemini-3.8-flash";
 
             services.AddScoped<GeminiAiService>(sp => new GeminiAiService(

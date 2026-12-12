@@ -34,7 +34,6 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly SimpleButton _advisorTabBtn;
     private readonly SimpleButton _importerTabBtn;
     private readonly SimpleButton _newChatBtn;
-    private readonly SimpleButton _apiKeyBtn;
 
     private readonly Panel _advisorViewPanel;
     private readonly Panel _chatScrollPanel;
@@ -53,7 +52,7 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly LabelControl _ctxEngineValue;
     private readonly LabelControl _quickActionTitle;
     private readonly SimpleButton _goImportBtn;
-    private readonly SimpleButton _openKeyFromSideBtn;
+    private readonly SimpleButton _analyzeRiskBtn;
 
     private readonly Panel _importerViewPanel;
     private readonly SimpleButton _pickImageBtn;
@@ -119,19 +118,15 @@ public sealed class AiAssistantView : XtraUserControl
         var rightActions = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 270,
+            Width = 140,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = Padding.Empty
         };
 
-        _apiKeyBtn = new SimpleButton { Text = "API Anahtarı", Width = 122, AllowFocus = false };
-        _apiKeyBtn.Click += async (_, _) => await ConfigureApiKeyAsync();
-
-        _newChatBtn = new SimpleButton { Text = "Yeni Sohbet", Width = 114, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
+        _newChatBtn = new SimpleButton { Text = "Yeni Sohbet", Width = 124, Margin = Padding.Empty, AllowFocus = false };
         _newChatBtn.Click += (_, _) => ResetChat();
 
-        rightActions.Controls.Add(_apiKeyBtn);
         rightActions.Controls.Add(_newChatBtn);
 
         _topBar.Controls.Add(rightActions);
@@ -285,7 +280,7 @@ public sealed class AiAssistantView : XtraUserControl
         var ctxBody = new Panel { Dock = DockStyle.Fill };
 
         _ctxTitleLabel = CreateHeaderLabel("Bağlı Akademik Bağlam");
-        _ctxEngineValue = CreateContextRow(ctxBody, "AI Motoru", "Yerel Analiz");
+        _ctxEngineValue = CreateContextRow(ctxBody, "Asistan Durumu", "Çevrimiçi");
         _ctxNextLessonValue = CreateContextRow(ctxBody, "Sıradaki Ders", "-");
         _ctxDeadlineValue = CreateContextRow(ctxBody, "En Yakın Teslim", "-");
         _ctxRiskValue = CreateContextRow(ctxBody, "Riskli Ders", "0 ders");
@@ -308,16 +303,16 @@ public sealed class AiAssistantView : XtraUserControl
 
         var quickGap = new Panel { Dock = DockStyle.Top, Height = 10 };
 
-        _openKeyFromSideBtn = new SimpleButton
+        _analyzeRiskBtn = new SimpleButton
         {
-            Text = "Gemini API Anahtarı Ayarla",
+            Text = "Riskli Derslerimi Analiz Et",
             Dock = DockStyle.Top,
             Height = 36,
             AllowFocus = false
         };
-        _openKeyFromSideBtn.Click += async (_, _) => await ConfigureApiKeyAsync();
+        _analyzeRiskBtn.Click += async (_, _) => await SendPromptAsync("En riskli derslerim hangileri ve ne yapmalıyım?");
 
-        quickBody.Controls.Add(_openKeyFromSideBtn);
+        quickBody.Controls.Add(_analyzeRiskBtn);
         quickBody.Controls.Add(quickGap);
         quickBody.Controls.Add(_goImportBtn);
         quickBody.Controls.Add(_quickActionTitle);
@@ -515,7 +510,6 @@ public sealed class AiAssistantView : XtraUserControl
 
         StyleModeTabs();
         DesignSystem.StyleSecondaryButton(_newChatBtn);
-        DesignSystem.StyleSecondaryButton(_apiKeyBtn);
         DesignSystem.StylePrimaryButton(_sendBtn);
         _sendBtn.ImageOptions.SvgImage = SvgIcons.Get("send", p.PrimaryTextOnAccent);
 
@@ -526,7 +520,7 @@ public sealed class AiAssistantView : XtraUserControl
         }
 
         DesignSystem.StyleSecondaryButton(_goImportBtn);
-        DesignSystem.StyleSecondaryButton(_openKeyFromSideBtn);
+        DesignSystem.StyleSecondaryButton(_analyzeRiskBtn);
 
         DesignSystem.StyleSecondaryButton(_pickImageBtn);
         _pickImageBtn.ImageOptions.SvgImage = SvgIcons.Get("upload", p.TextPrimary);
@@ -588,8 +582,8 @@ public sealed class AiAssistantView : XtraUserControl
 
             _ctxDeadlineValue.Text = ctx.NearestDeadlineText;
             _ctxNextLessonValue.Text = ctx.NextLessonText;
-            _ctxEngineValue.Text = ctx.HasLiveGeminiKey ? $"Canlı ({ctx.ModelName})" : "Yerel Analiz";
-            _ctxEngineValue.Appearance.ForeColor = ctx.HasLiveGeminiKey ? ThemePalette.SafeFore : ThemePalette.WarningFore;
+            _ctxEngineValue.Text = "Çevrimiçi";
+            _ctxEngineValue.Appearance.ForeColor = ThemePalette.SafeFore;
         }
         catch
         {
@@ -609,7 +603,7 @@ public sealed class AiAssistantView : XtraUserControl
         AddChatCard(
             isUser: false,
             text: "Merhaba! Canlı ders programın, devamsızlık hakların, yaklaşan sınav ve ödevlerin üzerinden bana istediğini sorabilir veya 'Ders Programı Aktar' sekmesinden görsel/metinle programını otomatik yükleyebilirsin.",
-            badge: _advisorService?.IsLiveGeminiConfigured == true ? _advisorService.ActiveModelName : "Yerel Analiz");
+            badge: "Akıllı Asistan");
     }
 
     private async Task SendPromptAsync(string? overridePrompt = null)
@@ -700,33 +694,6 @@ public sealed class AiAssistantView : XtraUserControl
                 card.ApplyTheme();
             }
         }
-    }
-
-    private async Task ConfigureApiKeyAsync()
-    {
-        if (_advisorService is null)
-        {
-            return;
-        }
-
-        using var dlg = new ApiKeyDialog(_advisorService.IsLiveGeminiConfigured);
-        if (dlg.ShowDialog(FindForm()) != DialogResult.OK)
-        {
-            return;
-        }
-
-        if (dlg.ClearRequested)
-        {
-            GeminiKeyStore.Clear();
-            _advisorService.SetRuntimeApiKey(null);
-        }
-        else if (!string.IsNullOrWhiteSpace(dlg.EnteredApiKey))
-        {
-            GeminiKeyStore.Save(dlg.EnteredApiKey);
-            _advisorService.SetRuntimeApiKey(dlg.EnteredApiKey);
-        }
-
-        await RefreshDataAsync();
     }
 
     private void PickScheduleImage()
@@ -1140,93 +1107,6 @@ public sealed class AiAssistantView : XtraUserControl
                     p.TextPrimary,
                     TextFormatFlags.Left | TextFormatFlags.WordBreak);
             }
-        }
-    }
-
-    private sealed class ApiKeyDialog : XtraForm
-    {
-        private readonly TextEdit _keyEdit;
-
-        public string EnteredApiKey => _keyEdit.Text?.Trim() ?? string.Empty;
-        public bool ClearRequested { get; private set; }
-
-        public ApiKeyDialog(bool currentlyConfigured)
-        {
-            Text = "Google Gemini API Anahtarı";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(460, 214);
-            DesignSystem.StyleForm(this);
-
-            var root = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18), BackColor = ThemePalette.Surface };
-
-            var info = new LabelControl
-            {
-                Text = currentlyConfigured
-                    ? "Canlı Gemini anahtarı şu an aktif. Güncellemek için yeni anahtarı yapıştırabilir veya silebilirsiniz."
-                    : "Ücretsiz Gemini anahtarınızı aistudio.google.com/apikey adresinden alıp buraya yapıştırın (DPAPI ile şifreli saklanır).",
-                Dock = DockStyle.Top,
-                AutoSizeMode = LabelAutoSizeMode.Vertical,
-                Padding = new Padding(0, 0, 0, 10)
-            };
-            info.Appearance.Font = ThemeTypography.Body;
-            info.Appearance.ForeColor = ThemePalette.TextSecondary;
-            info.Appearance.Options.UseFont = true;
-            info.Appearance.Options.UseForeColor = true;
-
-            _keyEdit = new TextEdit { Dock = DockStyle.Top };
-            _keyEdit.Properties.NullValuePrompt = "AIza...";
-            _keyEdit.Properties.NullValuePromptShowForEmptyValue = true;
-            _keyEdit.Properties.UseSystemPasswordChar = true;
-            DesignSystem.StyleInput(_keyEdit);
-
-            var btnRow = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Bottom,
-                Height = 40,
-                FlowDirection = FlowDirection.RightToLeft,
-                WrapContents = false,
-                BackColor = ThemePalette.Surface
-            };
-
-            var saveBtn = new SimpleButton { Text = "Kaydet", Width = 96, AllowFocus = false };
-            DesignSystem.StylePrimaryButton(saveBtn);
-            saveBtn.Click += (_, _) =>
-            {
-                DialogResult = DialogResult.OK;
-                Close();
-            };
-
-            var clearBtn = new SimpleButton { Text = "Anahtarı Sil", Width = 104, Margin = new Padding(0, 0, 8, 0), Visible = currentlyConfigured, AllowFocus = false };
-            DesignSystem.StyleSecondaryButton(clearBtn);
-            clearBtn.Appearance.ForeColor = ThemePalette.CriticalFore;
-            clearBtn.Appearance.Options.UseForeColor = true;
-            clearBtn.Click += (_, _) =>
-            {
-                ClearRequested = true;
-                DialogResult = DialogResult.OK;
-                Close();
-            };
-
-            var cancelBtn = new SimpleButton { Text = "İptal", Width = 84, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
-            DesignSystem.StyleSecondaryButton(cancelBtn);
-            cancelBtn.Click += (_, _) =>
-            {
-                DialogResult = DialogResult.Cancel;
-                Close();
-            };
-
-            btnRow.Controls.Add(saveBtn);
-            btnRow.Controls.Add(clearBtn);
-            btnRow.Controls.Add(cancelBtn);
-
-            root.Controls.Add(btnRow);
-            root.Controls.Add(_keyEdit);
-            root.Controls.Add(info);
-            Controls.Add(root);
-            AcceptButton = saveBtn;
         }
     }
 }
