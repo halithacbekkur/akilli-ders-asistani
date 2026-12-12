@@ -20,13 +20,18 @@ namespace AkilliAsistan.Desktop.Forms;
 public sealed class AuthForm : XtraForm
 {
     private const int DefaultClientWidth = 980;
-    private const int DefaultClientHeight = 660;
+    private const int DefaultClientHeight = 656;
     private const int MinCardWidth = 980;
     private const int MaxCardWidth = 1140;
-    private const int MinCardHeight = 656;
-    private const int MaxCardHeight = 696;
-    private const int MaxFormColumnWidth = 480;
-    private const int InputHeight = 36;
+    private const int MinCardHeight = 640;
+    private const int MaxCardHeight = 684;
+    private const int MaxFormColumnWidth = 500;
+    private const int InputHeight = 38;
+    private const int SubmitButtonHeight = 44;
+    private const int FieldGroupHeight = 62;
+    private const int TwoColumnMinWidth = 420;
+    private const int TwoColumnGap = 12;
+
     private static readonly Font CaptionUnderlineFont = new(ThemeTypography.Caption, FontStyle.Underline);
 
     private readonly IAuthService _authService;
@@ -53,8 +58,10 @@ public sealed class AuthForm : XtraForm
     private readonly List<LabelControl> _fieldLabels = new();
     private readonly LabelControl _kvkkDetailLink;
 
-    private readonly Panel _fullNameGroup;
-    private readonly TextEdit _fullNameEdit;
+    private readonly Panel _firstNameGroup;
+    private readonly TextEdit _firstNameEdit;
+    private readonly Panel _lastNameGroup;
+    private readonly TextEdit _lastNameEdit;
     private readonly Panel _emailGroup;
     private readonly TextEdit _emailEdit;
     private readonly Panel _passwordGroup;
@@ -93,7 +100,7 @@ public sealed class AuthForm : XtraForm
         MaximizeBox = true;
         MinimizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(940, 670);
+        MinimumSize = new Size(920, 640);
         ClientSize = new Size(DefaultClientWidth, DefaultClientHeight);
         _appIcon = DesignSystem.CreateAppIcon();
         Icon = _appIcon;
@@ -114,7 +121,7 @@ public sealed class AuthForm : XtraForm
             BackColor = ThemePalette.Surface
         };
 
-        // Sol içe gömülü yuvarlatılmış marka paneli taşıyıcısı
+        // Sol içe gömülü yuvarlatılmış marka paneli
         _brandHost = new Panel
         {
             Dock = DockStyle.Left,
@@ -132,7 +139,7 @@ public sealed class AuthForm : XtraForm
         _brandPanel.Resize += (_, _) => _brandPanel.Invalidate();
         _brandHost.Controls.Add(_brandPanel);
 
-        // Sağ form alanı ve genişliği dengeli iç sütun
+        // Sağ form alanı ve dengeli genişlikte iç sütun
         _rightPanel = new Panel
         {
             Dock = DockStyle.Fill,
@@ -203,7 +210,7 @@ public sealed class AuthForm : XtraForm
         _tabHeaderPanel.Controls.Add(_loginTabLabel);
         _tabHeaderPanel.Controls.Add(_registerTabLabel);
 
-        // Başlık ve açıklama (ferah dikey hiyerarşi)
+        // Başlık ve açıklama
         _headingPanel = new Panel
         {
             Dock = DockStyle.Top,
@@ -238,7 +245,7 @@ public sealed class AuthForm : XtraForm
         _headingPanel.Controls.Add(_formSubtitleLabel);
         _headingPanel.Controls.Add(_formTitleLabel);
 
-        // Form alanları (açık yukarıdan aşağıya hizalama)
+        // Form alanları (responsive 2-sütun / 1-sütun akış)
         _fieldsPanel = new Panel
         {
             Dock = DockStyle.Fill,
@@ -247,10 +254,15 @@ public sealed class AuthForm : XtraForm
         };
         _fieldsPanel.Resize += (_, _) => LayoutFields();
 
-        (_fullNameGroup, _fullNameEdit) = CreateTextField("Ad Soyad", "Örn. Halit Hacbekkur");
+        (_firstNameGroup, _firstNameEdit) = CreateTextField("Ad", "Örn. Halit");
+        (_lastNameGroup, _lastNameEdit) = CreateTextField("Soyad", "Örn. Hacbekkur");
         (_emailGroup, _emailEdit) = CreateTextField("E-posta Adresi", "ogrenci@eposta.com");
 
-        // Şifre alanı + göz ikonu ile göster/gizle
+        _firstNameEdit.EditValueChanged += (_, _) => ClearFieldError(_firstNameEdit);
+        _lastNameEdit.EditValueChanged += (_, _) => ClearFieldError(_lastNameEdit);
+        _emailEdit.EditValueChanged += (_, _) => ClearFieldError(_emailEdit);
+
+        // Şifre alanı + göz ikonu
         _passwordEdit = new ButtonEdit { Dock = DockStyle.Top };
         _passwordEdit.Properties.NullValuePrompt = "••••••••";
         _passwordEdit.Properties.NullValuePromptShowForEmptyValue = true;
@@ -266,6 +278,7 @@ public sealed class AuthForm : XtraForm
         _passwordEdit.Enter += (_, _) => UpdateCapsLockWarning();
         _passwordEdit.EditValueChanged += (_, _) =>
         {
+            ClearFieldError(_passwordEdit);
             UpdatePasswordStrength();
             UpdateConfirmMismatch();
         };
@@ -273,7 +286,17 @@ public sealed class AuthForm : XtraForm
 
         _passwordGroup = WrapField("Şifre", _passwordEdit);
 
-        // 3 segmentli gerçek zamanlı şifre güç çubuğu (Şifre alanının hemen altında)
+        // Şifre (Tekrar) — uygun genişlikte Şifre ile yan yana yerleşir
+        _confirmPasswordEdit = new TextEdit { Dock = DockStyle.Top };
+        _confirmPasswordEdit.Properties.NullValuePrompt = "••••••••";
+        _confirmPasswordEdit.Properties.NullValuePromptShowForEmptyValue = true;
+        _confirmPasswordEdit.Properties.UseSystemPasswordChar = true;
+        _confirmPasswordEdit.EditValueChanged += (_, _) => UpdateConfirmMismatch();
+        _confirmPasswordEdit.Leave += (_, _) => UpdateConfirmMismatch();
+        StyleAuthInput(_confirmPasswordEdit);
+        _confirmPasswordGroup = WrapField("Şifre (Tekrar)", _confirmPasswordEdit);
+
+        // 3 segmentli gerçek zamanlı şifre güç çubuğu
         _strengthPanel = new Panel
         {
             Height = 18,
@@ -291,15 +314,6 @@ public sealed class AuthForm : XtraForm
         _passwordHintLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
         _passwordHintLabel.Appearance.Options.UseFont = true;
         _passwordHintLabel.Appearance.Options.UseForeColor = true;
-
-        _confirmPasswordEdit = new TextEdit { Dock = DockStyle.Top };
-        _confirmPasswordEdit.Properties.NullValuePrompt = "••••••••";
-        _confirmPasswordEdit.Properties.NullValuePromptShowForEmptyValue = true;
-        _confirmPasswordEdit.Properties.UseSystemPasswordChar = true;
-        _confirmPasswordEdit.EditValueChanged += (_, _) => UpdateConfirmMismatch();
-        _confirmPasswordEdit.Leave += (_, _) => UpdateConfirmMismatch();
-        StyleAuthInput(_confirmPasswordEdit);
-        _confirmPasswordGroup = WrapField("Şifre (Tekrar)", _confirmPasswordEdit);
 
         _confirmMismatchLabel = new LabelControl
         {
@@ -360,7 +374,7 @@ public sealed class AuthForm : XtraForm
         _optionsRow.Controls.Add(_rememberMeCheck);
         _optionsRow.Controls.Add(_forgotPasswordLink);
 
-        // KVKK ve Kullanım Koşulları onayı (sadece Kayıt Ol sekmesinde zorunlu)
+        // KVKK ve Kullanım Koşulları onayı (Kayıt Ol sekmesinde zorunlu)
         _kvkkRow = new Panel
         {
             Height = 28,
@@ -419,11 +433,11 @@ public sealed class AuthForm : XtraForm
 
         _submitButton = new SimpleButton
         {
-            Height = 42,
+            Height = SubmitButtonHeight,
             AllowFocus = false
         };
         DesignSystem.StylePrimaryButton(_submitButton);
-        _submitButton.Height = 42;
+        _submitButton.Height = SubmitButtonHeight;
         _submitButton.Click += async (_, _) => await SubmitAsync();
 
         // Alt mod değiştirme bağlantısı
@@ -460,12 +474,13 @@ public sealed class AuthForm : XtraForm
 
         _fieldsPanel.Controls.AddRange(new Control[]
         {
-            _fullNameGroup,
+            _firstNameGroup,
+            _lastNameGroup,
             _emailGroup,
             _passwordGroup,
+            _confirmPasswordGroup,
             _strengthPanel,
             _passwordHintLabel,
-            _confirmPasswordGroup,
             _confirmMismatchLabel,
             _capsLockLabel,
             _optionsRow,
@@ -474,6 +489,16 @@ public sealed class AuthForm : XtraForm
             _submitButton,
             _switchModeRow
         });
+
+        // Mantıklı Tab sırası
+        _firstNameEdit.TabIndex = 0;
+        _lastNameEdit.TabIndex = 1;
+        _emailEdit.TabIndex = 2;
+        _passwordEdit.TabIndex = 3;
+        _confirmPasswordEdit.TabIndex = 4;
+        _rememberMeCheck.TabIndex = 5;
+        _kvkkCheck.TabIndex = 6;
+        _submitButton.TabIndex = 7;
 
         _formColumn.Controls.Add(_fieldsPanel);
         _formColumn.Controls.Add(_headingPanel);
@@ -509,11 +534,53 @@ public sealed class AuthForm : XtraForm
 
     private void StyleAuthInput(BaseEdit edit)
     {
+        var p = ThemePalette.Current;
         DesignSystem.StyleInput(edit);
         edit.Height = InputHeight;
-        edit.Properties.AppearanceFocused.BorderColor = ThemePalette.Primary;
+        edit.Properties.BorderStyle = BorderStyles.Simple;
+        edit.Properties.Appearance.BackColor = p.SurfaceSubtle;
+        edit.Properties.Appearance.BorderColor = p.Border;
+        edit.Properties.Appearance.Options.UseBackColor = true;
+        edit.Properties.Appearance.Options.UseBorderColor = true;
+
+        edit.Properties.AppearanceFocused.BackColor = p.Surface;
+        edit.Properties.AppearanceFocused.BorderColor = p.Primary;
+        edit.Properties.AppearanceFocused.Options.UseBackColor = true;
         edit.Properties.AppearanceFocused.Options.UseBorderColor = true;
+
+        if (edit.Tag as string != "hover-wired")
+        {
+            edit.Tag = "hover-wired";
+            edit.MouseEnter += (_, _) =>
+            {
+                if (!edit.Focused && !Equals(edit.Properties.Appearance.BorderColor, ThemePalette.CriticalFore))
+                {
+                    edit.Properties.Appearance.BorderColor = ThemePalette.TextMuted;
+                    edit.Properties.Appearance.Options.UseBorderColor = true;
+                }
+            };
+            edit.MouseLeave += (_, _) =>
+            {
+                if (!edit.Focused && !Equals(edit.Properties.Appearance.BorderColor, ThemePalette.CriticalFore))
+                {
+                    edit.Properties.Appearance.BorderColor = ThemePalette.Border;
+                    edit.Properties.Appearance.Options.UseBorderColor = true;
+                }
+            };
+        }
     }
+
+    private static void SetFieldError(BaseEdit edit, bool hasError)
+    {
+        var p = ThemePalette.Current;
+        edit.Properties.Appearance.BorderColor = hasError ? p.CriticalFore : p.Border;
+        edit.Properties.AppearanceFocused.BorderColor = hasError ? p.CriticalFore : p.Primary;
+        edit.Properties.Appearance.Options.UseBorderColor = true;
+        edit.Properties.AppearanceFocused.Options.UseBorderColor = true;
+        edit.Invalidate();
+    }
+
+    private static void ClearFieldError(BaseEdit edit) => SetFieldError(edit, hasError: false);
 
     private void AttachLinkHover(LabelControl label)
     {
@@ -584,14 +651,14 @@ public sealed class AuthForm : XtraForm
         if (_isCardMode)
         {
             int cardW = Math.Clamp((int)(w * 0.72), MinCardWidth, MaxCardWidth);
-            int cardH = Math.Clamp((int)(h * 0.78), MinCardHeight, MaxCardHeight);
+            int cardH = Math.Clamp((int)(h * 0.76), MinCardHeight, MaxCardHeight);
             cardW = Math.Min(cardW, w - 64);
             cardH = Math.Min(cardH, h - 64);
 
             int left = (w - cardW) / 2;
             int top = (h - cardH) / 2;
 
-            _brandHost.Width = (int)(cardW * 0.43);
+            _brandHost.Width = (int)(cardW * 0.42);
             _cardShell.SetBounds(left, top, cardW, cardH);
 
             var oldRegion = _cardShell.Region;
@@ -601,7 +668,7 @@ public sealed class AuthForm : XtraForm
         }
         else
         {
-            _brandHost.Width = Math.Clamp((int)(w * 0.42), 360, 440);
+            _brandHost.Width = Math.Clamp((int)(w * 0.41), 350, 420);
             _cardShell.SetBounds(0, 0, w, h);
 
             var oldRegion = _cardShell.Region;
@@ -623,13 +690,12 @@ public sealed class AuthForm : XtraForm
             return;
         }
 
-        int colW = Math.Min(MaxFormColumnWidth, Math.Max(340, availW - 72));
-        int topPad = 24;
-        int bottomPad = 20;
-        int colH = Math.Max(520, availH - topPad - bottomPad);
-        int left = Math.Max(28, (availW - colW) / 2);
+        int colW = Math.Min(MaxFormColumnWidth, Math.Max(340, availW - 64));
+        int targetH = Math.Min(availH - 44, 556);
+        int topPad = Math.Max(24, (availH - targetH) / 2);
+        int left = Math.Max(24, (availW - colW) / 2);
 
-        _formColumn.SetBounds(left, topPad, colW, colH);
+        _formColumn.SetBounds(left, topPad, colW, targetH);
         LayoutFields();
         _tabHeaderPanel.Invalidate();
     }
@@ -643,9 +709,13 @@ public sealed class AuthForm : XtraForm
         }
 
         _fieldsPanel.SuspendLayout();
-        int y = 6;
+        int y = 8;
+        bool useTwoCols = width >= TwoColumnMinWidth;
+        int halfW = (width - TwoColumnGap) / 2;
+        int rightColX = halfW + TwoColumnGap;
+        int rightColW = width - rightColX;
 
-        void Place(Control ctrl, int height, int bottomGap)
+        void PlaceFull(Control ctrl, int height, int bottomGap)
         {
             if (!ctrl.Visible)
             {
@@ -656,16 +726,51 @@ public sealed class AuthForm : XtraForm
             y += height + bottomGap;
         }
 
-        Place(_fullNameGroup, 60, 10);
-        Place(_emailGroup, 60, 10);
-        Place(_passwordGroup, 60, _isRegisterMode ? 6 : 12);
-        Place(_strengthPanel, 18, 4);
-        Place(_passwordHintLabel, 18, 10);
-        Place(_confirmPasswordGroup, 60, 6);
-        Place(_confirmMismatchLabel, 18, 6);
-        Place(_capsLockLabel, 18, 6);
-        Place(_optionsRow, 28, 18);
-        Place(_kvkkRow, 28, 16);
+        // Ad + Soyad (yan yana, dar ekranda alt alta)
+        if (_firstNameGroup.Visible && _lastNameGroup.Visible)
+        {
+            if (useTwoCols)
+            {
+                _firstNameGroup.SetBounds(0, y, halfW, FieldGroupHeight);
+                _lastNameGroup.SetBounds(rightColX, y, rightColW, FieldGroupHeight);
+                y += FieldGroupHeight + 12;
+            }
+            else
+            {
+                PlaceFull(_firstNameGroup, FieldGroupHeight, 10);
+                PlaceFull(_lastNameGroup, FieldGroupHeight, 10);
+            }
+        }
+
+        // E-posta tam genişlik
+        PlaceFull(_emailGroup, FieldGroupHeight, _isRegisterMode ? 12 : 14);
+
+        // Şifre + Şifre (Tekrar) (Kayıt Ol'da uygun genişlikte yan yana)
+        if (_isRegisterMode && _confirmPasswordGroup.Visible)
+        {
+            if (useTwoCols)
+            {
+                _passwordGroup.SetBounds(0, y, halfW, FieldGroupHeight);
+                _confirmPasswordGroup.SetBounds(rightColX, y, rightColW, FieldGroupHeight);
+                y += FieldGroupHeight + 8;
+            }
+            else
+            {
+                PlaceFull(_passwordGroup, FieldGroupHeight, 8);
+                PlaceFull(_confirmPasswordGroup, FieldGroupHeight, 8);
+            }
+        }
+        else
+        {
+            PlaceFull(_passwordGroup, FieldGroupHeight, 14);
+        }
+
+        PlaceFull(_strengthPanel, 18, 4);
+        PlaceFull(_passwordHintLabel, 18, 12);
+        PlaceFull(_confirmMismatchLabel, 18, 6);
+        PlaceFull(_capsLockLabel, 18, 6);
+        PlaceFull(_optionsRow, 28, 22);
+        PlaceFull(_kvkkRow, 28, 18);
 
         if (_errorLabel.Visible)
         {
@@ -675,11 +780,11 @@ public sealed class AuthForm : XtraForm
                 new Size(width, 200),
                 TextFormatFlags.WordBreak);
             int errH = Math.Max(20, measured.Height + 4);
-            Place(_errorLabel, errH, 10);
+            PlaceFull(_errorLabel, errH, 10);
         }
 
-        Place(_submitButton, 42, 14);
-        Place(_switchModeRow, 24, 6);
+        PlaceFull(_submitButton, SubmitButtonHeight, 16);
+        PlaceFull(_switchModeRow, 24, 4);
 
         CenterSwitchModePrompt();
         _fieldsPanel.ResumeLayout();
@@ -708,7 +813,6 @@ public sealed class AuthForm : XtraForm
             return;
         }
 
-        // Koyu temada sade, kurumsal arka plan derinliği (göz yormayan çok hafif Deep Teal tonu)
         if (ThemePalette.CurrentMode == AppThemeMode.Dark)
         {
             using var bgGrad = new LinearGradientBrush(
@@ -765,7 +869,8 @@ public sealed class AuthForm : XtraForm
         _switchModePrefixLabel.Appearance.ForeColor = p.TextSecondary;
         _switchModeLinkLabel.Appearance.ForeColor = p.Primary;
 
-        StyleAuthInput(_fullNameEdit);
+        StyleAuthInput(_firstNameEdit);
+        StyleAuthInput(_lastNameEdit);
         StyleAuthInput(_emailEdit);
         StyleAuthInput(_passwordEdit);
         StyleAuthInput(_confirmPasswordEdit);
@@ -774,7 +879,7 @@ public sealed class AuthForm : XtraForm
         DesignSystem.StyleCheckEdit(_rememberMeCheck);
         DesignSystem.StyleCheckEdit(_kvkkCheck);
         DesignSystem.StylePrimaryButton(_submitButton);
-        _submitButton.Height = 42;
+        _submitButton.Height = SubmitButtonHeight;
         DesignSystem.StyleSecondaryButton(_themeToggleButton);
 
         bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
@@ -840,6 +945,7 @@ public sealed class AuthForm : XtraForm
 
         bool changed = _confirmMismatchLabel.Visible != show;
         _confirmMismatchLabel.Visible = show;
+        SetFieldError(_confirmPasswordEdit, show);
         UpdateSubmitEnabledState();
         if (changed)
         {
@@ -909,8 +1015,14 @@ public sealed class AuthForm : XtraForm
     {
         _isRegisterMode = registerMode;
         _errorLabel.Visible = false;
+        ClearFieldError(_firstNameEdit);
+        ClearFieldError(_lastNameEdit);
+        ClearFieldError(_emailEdit);
+        ClearFieldError(_passwordEdit);
+        ClearFieldError(_confirmPasswordEdit);
 
-        _fullNameGroup.Visible = registerMode;
+        _firstNameGroup.Visible = registerMode;
+        _lastNameGroup.Visible = registerMode;
         _strengthPanel.Visible = registerMode;
         _passwordHintLabel.Visible = registerMode;
         _confirmPasswordGroup.Visible = registerMode;
@@ -939,7 +1051,7 @@ public sealed class AuthForm : XtraForm
             _submitButton.Text = "Hesabı Oluştur ve Başla";
             _switchModePrefixLabel.Text = "Zaten hesabın var mı?";
             _switchModeLinkLabel.Text = "Oturum Aç";
-            _fullNameEdit.Focus();
+            _firstNameEdit.Focus();
         }
         else
         {
@@ -988,15 +1100,36 @@ public sealed class AuthForm : XtraForm
             UserProfileDto profile;
             if (_isRegisterMode)
             {
+                string firstName = _firstNameEdit.Text?.Trim() ?? string.Empty;
+                string lastName = _lastNameEdit.Text?.Trim() ?? string.Empty;
+
+                if (string.IsNullOrWhiteSpace(firstName))
+                {
+                    SetFieldError(_firstNameEdit, true);
+                    ShowError("Lütfen adınızı girin.");
+                    _firstNameEdit.Focus();
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(lastName))
+                {
+                    SetFieldError(_lastNameEdit, true);
+                    ShowError("Lütfen soyadınızı girin.");
+                    _lastNameEdit.Focus();
+                    return;
+                }
+
                 if (!string.Equals(_passwordEdit.Text, _confirmPasswordEdit.Text, StringComparison.Ordinal))
                 {
+                    SetFieldError(_confirmPasswordEdit, true);
                     ShowError("Girdiğiniz şifreler eşleşmiyor.");
                     _confirmPasswordEdit.Focus();
                     return;
                 }
 
+                string fullName = $"{firstName} {lastName}".Trim();
                 profile = await _authService.RegisterAsync(new RegisterRequest(
-                    _fullNameEdit.Text,
+                    fullName,
                     _emailEdit.Text,
                     _passwordEdit.Text,
                     DefaultReminderMinutes: 60));
@@ -1062,7 +1195,7 @@ public sealed class AuthForm : XtraForm
     {
         var wrapper = new Panel
         {
-            Height = 60,
+            Height = FieldGroupHeight,
             BackColor = ThemePalette.Surface
         };
 
@@ -1119,13 +1252,13 @@ public sealed class AuthForm : XtraForm
 
         int padX = 32;
         int contentW = panel.Width - padX * 2;
-        int y = Math.Max(34, (panel.Height - 486) / 2);
+        int y = Math.Max(32, (panel.Height - 470) / 2);
 
         // Belirgin logo rozeti
-        var logoRect = new RectangleF(padX, y, 50, 50);
+        var logoRect = new RectangleF(padX, y, 52, 52);
         using (var logoPath = ModernCardPanel.CreateRoundedPath(logoRect, 12f))
-        using (var logoFill = new SolidBrush(Color.FromArgb(36, 45, 212, 191)))
-        using (var logoBorder = new Pen(Color.FromArgb(72, 94, 234, 212), 1f))
+        using (var logoFill = new SolidBrush(Color.FromArgb(42, 45, 212, 191)))
+        using (var logoBorder = new Pen(Color.FromArgb(90, 94, 234, 212), 1f))
         {
             g.FillPath(logoFill, logoPath);
             g.DrawPath(logoBorder, logoPath);
@@ -1134,7 +1267,7 @@ public sealed class AuthForm : XtraForm
         var capSvg = SvgIcons.Get("grad-cap", Color.White);
         using (var bmp = SvgBitmap.Create(capSvg).Render(new Size(28, 28), null))
         {
-            g.DrawImage(bmp, padX + 11, y + 11, 28, 28);
+            g.DrawImage(bmp, padX + 12, y + 12, 28, 28);
         }
 
         // Başlık ve kısa açıklama
@@ -1164,12 +1297,12 @@ public sealed class AuthForm : XtraForm
 
         // İnce yatay ayırıcı çizgi
         int divY = y + 196;
-        using (var divPen = new Pen(Color.FromArgb(32, 255, 255, 255), 1f))
+        using (var divPen = new Pen(Color.FromArgb(34, 255, 255, 255), 1f))
         {
             g.DrawLine(divPen, padX, divY, padX + contentW, divY);
         }
 
-        // Tek renk SVG ikonlu 4 temel özellik satırı
+        // Belirgin tek renk SVG ikonlu 4 temel özellik satırı
         (string Icon, string Text)[] features =
         {
             ("bell", "Ders öncesi özel saatli hatırlatma"),
@@ -1178,56 +1311,50 @@ public sealed class AuthForm : XtraForm
             ("assignments", "Sınav ve ödev teslim takibi")
         };
 
-        int fy = divY + 22;
+        int fy = divY + 20;
         Color iconColor = ColorTranslator.FromHtml("#5EEAD4");
         foreach (var (iconName, featureText) in features)
         {
-            var tileRect = new RectangleF(padX, fy, 30, 30);
+            var tileRect = new RectangleF(padX, fy, 34, 34);
             using (var tilePath = ModernCardPanel.CreateRoundedPath(tileRect, 8f))
-            using (var tileFill = new SolidBrush(Color.FromArgb(24, 255, 255, 255)))
+            using (var tileFill = new SolidBrush(Color.FromArgb(36, 45, 212, 191)))
+            using (var tileBorder = new Pen(Color.FromArgb(64, 94, 234, 212), 1f))
             {
                 g.FillPath(tileFill, tilePath);
+                g.DrawPath(tileBorder, tilePath);
             }
 
             var fSvg = SvgIcons.Get(iconName, iconColor);
-            using (var fBmp = SvgBitmap.Create(fSvg).Render(new Size(16, 16), null))
+            using (var fBmp = SvgBitmap.Create(fSvg).Render(new Size(18, 18), null))
             {
-                g.DrawImage(fBmp, padX + 7, fy + 7, 16, 16);
+                g.DrawImage(fBmp, padX + 8, fy + 8, 18, 18);
             }
 
             TextRenderer.DrawText(
                 g,
                 featureText,
                 ThemeTypography.Body,
-                new Rectangle(padX + 42, fy, contentW - 42, 30),
-                p.SidebarText,
+                new Rectangle(padX + 46, fy, contentW - 46, 34),
+                Color.White,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-            fy += 42;
+            fy += 46;
         }
 
-        // Alt güvenli bağlantı rozeti
-        var badgeRect = new RectangleF(padX, panel.Height - 62, contentW, 38);
-        using (var bPath = ModernCardPanel.CreateRoundedPath(badgeRect, 8f))
-        using (var bFill = new SolidBrush(Color.FromArgb(30, 255, 255, 255)))
-        using (var bPen = new Pen(Color.FromArgb(30, 94, 234, 212), 1f))
+        // Alt sade güvenli bağlantı bilgisi
+        int footY = panel.Height - 48;
+        var lockSvg = SvgIcons.Get("lock", p.SidebarMuted);
+        using (var lockBmp = SvgBitmap.Create(lockSvg).Render(new Size(14, 14), null))
         {
-            g.FillPath(bFill, bPath);
-            g.DrawPath(bPen, bPath);
-        }
-
-        var lockSvg = SvgIcons.Get("lock", iconColor);
-        using (var lockBmp = SvgBitmap.Create(lockSvg).Render(new Size(15, 15), null))
-        {
-            g.DrawImage(lockBmp, padX + 12, panel.Height - 51, 15, 15);
+            g.DrawImage(lockBmp, padX, footY + 9, 14, 14);
         }
 
         TextRenderer.DrawText(
             g,
-            "TLS ile şifreli bağlantı • Güvenli oturum",
+            "TLS ile şifreli bağlantı",
             ThemeTypography.Caption,
-            new Rectangle(padX + 34, panel.Height - 62, contentW - 44, 38),
-            p.SidebarText,
+            new Rectangle(padX + 20, footY, contentW - 20, 32),
+            p.SidebarMuted,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
