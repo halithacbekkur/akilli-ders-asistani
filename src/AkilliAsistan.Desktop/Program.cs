@@ -12,7 +12,7 @@ namespace AkilliAsistan.Desktop;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] startupArgs)
     {
         ApplicationConfiguration.Initialize();
         DesignSystem.Initialize();
@@ -28,6 +28,13 @@ internal static class Program
         };
 
         using var serviceProvider = ServiceRegistration.BuildServiceProvider();
+
+        if (startupArgs.Any(a => string.Equals(a, "--seed-demo", StringComparison.OrdinalIgnoreCase)))
+        {
+            string report = DemoDataSeeder.SeedAsync(serviceProvider).GetAwaiter().GetResult();
+            Console.WriteLine(report);
+            return;
+        }
 
         bool tryAutoLogin = true;
         while (true)
