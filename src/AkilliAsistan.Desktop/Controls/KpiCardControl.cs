@@ -169,7 +169,7 @@ public sealed class KpiCardControl : Control
             g,
             _valueText,
             ThemeTypography.KpiValue,
-            new Rectangle(textX, centerY - 26, textWidth, 34),
+            new Rectangle(textX, centerY - 31, textWidth, 44),
             valueColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
@@ -177,7 +177,7 @@ public sealed class KpiCardControl : Control
             g,
             _labelText,
             ThemeTypography.Caption,
-            new Rectangle(textX, centerY + 8, textWidth, 20),
+            new Rectangle(textX, centerY + 13, textWidth, 20),
             labelColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
