@@ -1411,22 +1411,29 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
             .OrderBy(a => a.DueDate)
             .ToList();
 
+        var tr = new CultureInfo("tr-TR");
+        static string ShortTitle(string title)
+        {
+            string clean = title.Split('—', 2, StringSplitOptions.TrimEntries)[0].Trim();
+            return clean.Length > 20 ? clean[..18].TrimEnd() + "…" : clean;
+        }
+
         string nearestDeadline = "-";
         var nextExam = upcomingExams.FirstOrDefault();
         var nextAssignment = pendingAssignments.FirstOrDefault();
         if (nextExam is not null && nextAssignment is not null)
         {
             nearestDeadline = nextExam.ExamDate <= nextAssignment.DueDate
-                ? $"{nextExam.ExamDate:dd MMM} (Sınav: {nextExam.Title})"
-                : $"{nextAssignment.DueDate:dd MMM} (Ödev: {nextAssignment.Title})";
+                ? $"{nextExam.ExamDate.ToString("dd MMM", tr)} · {ShortTitle(nextExam.Title)}"
+                : $"{nextAssignment.DueDate.ToString("dd MMM", tr)} · {ShortTitle(nextAssignment.Title)}";
         }
         else if (nextExam is not null)
         {
-            nearestDeadline = $"{nextExam.ExamDate:dd MMM} (Sınav: {nextExam.Title})";
+            nearestDeadline = $"{nextExam.ExamDate.ToString("dd MMM", tr)} · {ShortTitle(nextExam.Title)}";
         }
         else if (nextAssignment is not null)
         {
-            nearestDeadline = $"{nextAssignment.DueDate:dd MMM} (Ödev: {nextAssignment.Title})";
+            nearestDeadline = $"{nextAssignment.DueDate.ToString("dd MMM", tr)} · {ShortTitle(nextAssignment.Title)}";
         }
 
         var todayIso = DayOfWeekMapper.ToIsoDayOfWeek(localNow.DayOfWeek);

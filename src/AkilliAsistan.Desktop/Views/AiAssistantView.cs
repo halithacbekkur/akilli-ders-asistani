@@ -43,7 +43,7 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly Panel _chatInputDock;
     private readonly Panel _composerBox;
     private readonly SimpleButton _attachBtn;
-    private readonly TextEdit _promptEdit;
+    private readonly TextBox _promptEdit;
     private readonly SimpleButton _sendBtn;
 
     private readonly LabelControl _ctxTitleLabel;
@@ -295,11 +295,13 @@ public sealed class AiAssistantView : XtraUserControl
 
         var inputSpacer = new Panel { Dock = DockStyle.Right, Width = 8 };
 
-        var editHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(2, 6, 2, 0) };
-        _promptEdit = new TextEdit { Dock = DockStyle.Fill };
-        _promptEdit.Properties.BorderStyle = BorderStyles.NoBorder;
-        _promptEdit.Properties.NullValuePrompt = "Ders programın, devamsızlığın veya sınavların hakkında soru sor...";
-        _promptEdit.Properties.NullValuePromptShowForEmptyValue = true;
+        var editHost = new Panel { Dock = DockStyle.Fill, Padding = Padding.Empty };
+        _promptEdit = new TextBox
+        {
+            BorderStyle = BorderStyle.None,
+            PlaceholderText = "Ders programın, devamsızlığın veya sınavların hakkında soru sor...",
+            Font = ThemeTypography.Body
+        };
         _promptEdit.Enter += (_, _) => { _composerFocused = true; _composerBox.Invalidate(); };
         _promptEdit.Leave += (_, _) => { _composerFocused = false; _composerBox.Invalidate(); };
         _promptEdit.KeyDown += async (_, e) =>
@@ -310,7 +312,15 @@ public sealed class AiAssistantView : XtraUserControl
                 await SendPromptAsync();
             }
         };
+        void LayoutPromptInput()
+        {
+            _promptEdit.Width = Math.Max(80, editHost.ClientSize.Width - 6);
+            _promptEdit.Location = new Point(4, Math.Max(0, (editHost.ClientSize.Height - _promptEdit.Height) / 2));
+        }
+        editHost.Resize += (_, _) => LayoutPromptInput();
+        editHost.Click += (_, _) => _promptEdit.Focus();
         editHost.Controls.Add(_promptEdit);
+        LayoutPromptInput();
 
         _composerBox.Controls.Add(editHost);
         _composerBox.Controls.Add(attachGap);
@@ -333,8 +343,8 @@ public sealed class AiAssistantView : XtraUserControl
             Padding = Padding.Empty
         };
         rightCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 214f));
-        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 146f));
+        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 236f));
+        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 148f));
         rightCol.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         var contextCard = new ModernCardPanel
@@ -376,6 +386,7 @@ public sealed class AiAssistantView : XtraUserControl
             Text = "Görsel / Metinden Program Aktar",
             Dock = DockStyle.Top,
             Height = 36,
+            Padding = new Padding(10, 0, 10, 0),
             AllowFocus = false
         };
         _goImportBtn.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
@@ -392,6 +403,7 @@ public sealed class AiAssistantView : XtraUserControl
             Text = "Riskli Derslerimi Analiz Et",
             Dock = DockStyle.Top,
             Height = 36,
+            Padding = new Padding(10, 0, 10, 0),
             AllowFocus = false
         };
         _analyzeRiskBtn.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
@@ -610,13 +622,9 @@ public sealed class AiAssistantView : XtraUserControl
             if (c is LabelControl lc) lc.Appearance.ForeColor = p.TextPrimary;
         }
 
-        _promptEdit.Properties.Appearance.BackColor = p.Surface;
-        _promptEdit.Properties.Appearance.ForeColor = p.TextPrimary;
-        _promptEdit.Properties.Appearance.Font = ThemeTypography.Body;
-        _promptEdit.Properties.Appearance.Options.UseBackColor = true;
-        _promptEdit.Properties.Appearance.Options.UseForeColor = true;
-        _promptEdit.Properties.Appearance.Options.UseFont = true;
-        _promptEdit.Properties.BorderStyle = BorderStyles.NoBorder;
+        _promptEdit.BackColor = p.Surface;
+        _promptEdit.ForeColor = p.TextPrimary;
+        _promptEdit.Font = ThemeTypography.Body;
 
         DesignSystem.StyleInput(_scheduleMemo);
         _scheduleMemo.Height = 112;
@@ -625,25 +633,21 @@ public sealed class AiAssistantView : XtraUserControl
         DesignSystem.StyleSecondaryButton(_newChatBtn);
         _newChatBtn.ImageOptions.SvgImage = SvgIcons.Get("comment-plus", p.TextPrimary);
 
-        DesignSystem.StyleSecondaryButton(_attachBtn);
+        _attachBtn.ButtonStyle = BorderStyles.UltraFlat;
+        _attachBtn.ShowFocusRectangle = DefaultBoolean.False;
         _attachBtn.Appearance.BackColor = p.Surface;
         _attachBtn.Appearance.BorderColor = p.Surface;
         _attachBtn.Appearance.Options.UseBackColor = true;
         _attachBtn.Appearance.Options.UseBorderColor = true;
+        _attachBtn.AppearanceHovered.BackColor = p.SurfaceSubtle;
+        _attachBtn.AppearanceHovered.Options.UseBackColor = true;
         _attachBtn.ImageOptions.SvgImage = SvgIcons.Get("attach", p.TextSecondary);
 
         DesignSystem.StylePrimaryButton(_sendBtn);
         _sendBtn.ImageOptions.SvgImage = SvgIcons.Get("send", p.PrimaryTextOnAccent);
 
-        DesignSystem.StyleSecondaryButton(_goImportBtn);
-        _goImportBtn.Appearance.BackColor = p.SurfaceSubtle;
-        _goImportBtn.Appearance.Options.UseBackColor = true;
-        _goImportBtn.ImageOptions.SvgImage = SvgIcons.Get("scan", p.Primary);
-
-        DesignSystem.StyleSecondaryButton(_analyzeRiskBtn);
-        _analyzeRiskBtn.Appearance.BackColor = p.SurfaceSubtle;
-        _analyzeRiskBtn.Appearance.Options.UseBackColor = true;
-        _analyzeRiskBtn.ImageOptions.SvgImage = SvgIcons.Get("chart", p.WarningFore);
+        StyleQuickActionButton(_goImportBtn, "scan", p.Primary, p);
+        StyleQuickActionButton(_analyzeRiskBtn, "chart", p.WarningFore, p);
 
         StyleRecentChatButtons();
 
@@ -669,11 +673,31 @@ public sealed class AiAssistantView : XtraUserControl
         StyleTabButton(_importerTabBtn, active: _isImporterMode, p);
     }
 
+    private static void StyleQuickActionButton(SimpleButton btn, string iconKey, Color iconColor, ThemePaletteColors p)
+    {
+        btn.ButtonStyle = BorderStyles.UltraFlat;
+        btn.ShowFocusRectangle = DefaultBoolean.False;
+        btn.Appearance.BackColor = p.SurfaceSubtle;
+        btn.Appearance.BorderColor = p.Border;
+        btn.Appearance.ForeColor = p.TextPrimary;
+        btn.Appearance.Font = ThemeTypography.BodyStrong;
+        btn.Appearance.Options.UseBackColor = true;
+        btn.Appearance.Options.UseBorderColor = true;
+        btn.Appearance.Options.UseForeColor = true;
+        btn.Appearance.Options.UseFont = true;
+        btn.AppearanceHovered.BackColor = p.SurfaceHover;
+        btn.AppearanceHovered.ForeColor = p.TextPrimary;
+        btn.AppearanceHovered.Options.UseBackColor = true;
+        btn.AppearanceHovered.Options.UseForeColor = true;
+        btn.ImageOptions.SvgImage = SvgIcons.Get(iconKey, iconColor);
+    }
+
     private static void StyleTabButton(SimpleButton btn, bool active, ThemePaletteColors p)
     {
-        DesignSystem.StyleSecondaryButton(btn);
         bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
         Color activeBg = isDark ? p.PrimarySoft : p.Surface;
+        btn.ButtonStyle = BorderStyles.UltraFlat;
+        btn.ShowFocusRectangle = DefaultBoolean.False;
         btn.Appearance.BackColor = active ? activeBg : p.SurfaceSubtle;
         btn.Appearance.BorderColor = active ? (isDark ? p.CalloutBorder : p.Border) : p.SurfaceSubtle;
         btn.Appearance.ForeColor = active ? p.Primary : p.TextSecondary;
@@ -682,6 +706,10 @@ public sealed class AiAssistantView : XtraUserControl
         btn.Appearance.Options.UseBorderColor = true;
         btn.Appearance.Options.UseForeColor = true;
         btn.Appearance.Options.UseFont = true;
+        btn.AppearanceHovered.BackColor = active ? activeBg : p.SurfaceHover;
+        btn.AppearanceHovered.ForeColor = active ? p.Primary : p.TextPrimary;
+        btn.AppearanceHovered.Options.UseBackColor = true;
+        btn.AppearanceHovered.Options.UseForeColor = true;
     }
 
     private void SetViewMode(bool importerMode)
@@ -775,6 +803,7 @@ public sealed class AiAssistantView : XtraUserControl
                 Text = title,
                 Dock = DockStyle.Top,
                 Height = 32,
+                Padding = new Padding(10, 0, 8, 0),
                 Tag = highlighted,
                 AllowFocus = false
             };
@@ -801,7 +830,8 @@ public sealed class AiAssistantView : XtraUserControl
             if (c is SimpleButton btn)
             {
                 bool highlighted = btn.Tag is true;
-                DesignSystem.StyleSecondaryButton(btn);
+                btn.ButtonStyle = BorderStyles.UltraFlat;
+                btn.ShowFocusRectangle = DefaultBoolean.False;
                 btn.Appearance.BackColor = highlighted ? p.SurfaceSubtle : p.Surface;
                 btn.Appearance.BorderColor = highlighted ? p.Border : p.Surface;
                 btn.Appearance.ForeColor = highlighted ? p.TextPrimary : p.TextSecondary;
@@ -810,6 +840,10 @@ public sealed class AiAssistantView : XtraUserControl
                 btn.Appearance.Options.UseBorderColor = true;
                 btn.Appearance.Options.UseForeColor = true;
                 btn.Appearance.Options.UseFont = true;
+                btn.AppearanceHovered.BackColor = p.SurfaceSubtle;
+                btn.AppearanceHovered.ForeColor = p.TextPrimary;
+                btn.AppearanceHovered.Options.UseBackColor = true;
+                btn.AppearanceHovered.Options.UseForeColor = true;
             }
         }
     }
@@ -1344,12 +1378,12 @@ public sealed class AiAssistantView : XtraUserControl
 
             if (!isUser && onRegenerate is not null)
             {
-                _actionBar = new Panel { Height = 26, BackColor = Color.Transparent };
+                _actionBar = new Panel { Height = 28, BackColor = Color.Transparent };
 
-                _copyBtn = new SimpleButton { Text = "Kopyala", Width = 84, Height = 24, Location = new Point(0, 0), AllowFocus = false };
+                _copyBtn = new SimpleButton { Text = "Kopyala", Width = 92, Height = 26, Location = new Point(0, 0), AllowFocus = false };
                 _copyBtn.ImageOptions.SvgImageSize = new Size(13, 13);
                 _copyBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-                _copyBtn.ImageOptions.ImageToTextIndent = 5;
+                _copyBtn.ImageOptions.ImageToTextIndent = 6;
                 _copyBtn.Click += (_, _) =>
                 {
                     try
@@ -1363,10 +1397,10 @@ public sealed class AiAssistantView : XtraUserControl
                     }
                 };
 
-                _regenBtn = new SimpleButton { Text = "Yeniden Üret", Width = 108, Height = 24, Location = new Point(92, 0), AllowFocus = false };
+                _regenBtn = new SimpleButton { Text = "Yeniden Üret", Width = 118, Height = 26, Location = new Point(100, 0), AllowFocus = false };
                 _regenBtn.ImageOptions.SvgImageSize = new Size(13, 13);
                 _regenBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-                _regenBtn.ImageOptions.ImageToTextIndent = 5;
+                _regenBtn.ImageOptions.ImageToTextIndent = 6;
                 _regenBtn.Click += async (_, _) =>
                 {
                     if (_onRegenerate is not null)
@@ -1404,7 +1438,8 @@ public sealed class AiAssistantView : XtraUserControl
 
         private static void StyleMiniAction(SimpleButton btn, string iconKey, ThemePaletteColors p)
         {
-            DesignSystem.StyleSecondaryButton(btn);
+            btn.ButtonStyle = BorderStyles.UltraFlat;
+            btn.ShowFocusRectangle = DefaultBoolean.False;
             btn.Appearance.BackColor = p.SurfaceSubtle;
             btn.Appearance.BorderColor = p.Border;
             btn.Appearance.ForeColor = p.TextSecondary;
@@ -1413,6 +1448,10 @@ public sealed class AiAssistantView : XtraUserControl
             btn.Appearance.Options.UseBorderColor = true;
             btn.Appearance.Options.UseForeColor = true;
             btn.Appearance.Options.UseFont = true;
+            btn.AppearanceHovered.BackColor = p.SurfaceHover;
+            btn.AppearanceHovered.ForeColor = p.TextPrimary;
+            btn.AppearanceHovered.Options.UseBackColor = true;
+            btn.AppearanceHovered.Options.UseForeColor = true;
             btn.ImageOptions.SvgImage = SvgIcons.Get(iconKey, p.TextSecondary);
         }
 
