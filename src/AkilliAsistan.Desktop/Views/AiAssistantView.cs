@@ -554,7 +554,7 @@ public sealed class AiAssistantView : XtraUserControl
             Padding = Padding.Empty
         };
 
-        _saveScheduleBtn = new SimpleButton { Text = "Programı Neon'a Kaydet", Width = 186, AllowFocus = false };
+        _saveScheduleBtn = new SimpleButton { Text = "Programı Kaydet", Width = 152, AllowFocus = false };
         _saveScheduleBtn.Click += async (_, _) => await SaveImportedScheduleAsync();
 
         _removeRowBtn = new SimpleButton { Text = "Seçili Satırı Sil", Width = 128, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
@@ -1079,7 +1079,7 @@ public sealed class AiAssistantView : XtraUserControl
             }
             else
             {
-                ShowImportStatus($"{_previewRows.Count} ders oturumu önizlemeye eklendi. Kontrol edip Neon'a kaydedebilirsiniz.", isError: false);
+                ShowImportStatus($"{_previewRows.Count} ders oturumu önizlemeye eklendi. Kontrol edip programınıza kaydedebilirsiniz.", isError: false);
             }
         }
         catch (DomainException ex)
@@ -1171,7 +1171,7 @@ public sealed class AiAssistantView : XtraUserControl
         {
             if (!IsDisposed)
             {
-                _saveScheduleBtn.Text = "Programı Neon'a Kaydet";
+                _saveScheduleBtn.Text = "Programı Kaydet";
                 _saveScheduleBtn.Enabled = true;
             }
         }
