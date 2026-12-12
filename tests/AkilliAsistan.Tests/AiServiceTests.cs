@@ -252,4 +252,143 @@ public class AiServiceTests
         Assert.Contains("Lineer Cebir", res.Reply);
         Assert.Contains("5/4", res.Reply);
     }
+
+    [Fact]
+    public async Task AskAsync_FunctionCalling_CreateCourse_ShouldMutateDbAndPreserveThoughtSignature()
+    {
+        await using var db = TestDbHelper.CreateInMemoryContext();
+        var auth = new AuthService(db);
+        var user = await auth.RegisterAsync(new RegisterRequest("Halit", "aitool1@firat.edu.tr", "Test1234!", 60));
+
+        int callCount = 0;
+        var capturedBodies = new List<string>();
+        var handler = new StubHttpMessageHandler((_, body) =>
+        {
+            callCount++;
+            capturedBodies.Add(body ?? string.Empty);
+
+            string payload = callCount == 1
+                ? """
+                  {
+                    "candidates": [{
+                      "content": {
+                        "role": "model",
+                        "parts": [{
+                          "thoughtSignature": "SIG_TEST_123",
+                          "functionCall": {
+                            "name": "create_course",
+                            "args": { "name": "Fizik I", "code": "FIZ101", "max_absence_percent": 30, "total_sessions": 14 }
+                          }
+                        }]
+                      }
+                    }]
+                  }
+                  """
+                : """
+                  {
+                    "candidates": [{
+                      "content": {
+                        "role": "model",
+                        "parts": [{ "text": "Fizik I (FIZ101) dersini ekledim." }]
+                      }
+                    }]
+                  }
+                  """;
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var httpClient = new HttpClient(handler);
+        var service = CreateService(db, httpClient, apiKey: "fake-test-key");
+
+        var res = await service.AskAsync(
+            user.Id,
+            "Fizik I dersini FIZ101 koduyla ekle",
+            Array.Empty<AiChatTurn>(),
+            new DateTime(2026, 12, 12, 19, 0, 0));
+
+        Assert.Equal(2, callCount);
+        Assert.True(res.UsedLiveGemini);
+        Assert.True(res.DataMutated);
+        Assert.Contains("Fizik I", res.Reply);
+        Assert.Contains("SIG_TEST_123", capturedBodies[1]);
+        Assert.Contains("\"functionResponse\"", capturedBodies[1]);
+
+        var courseSvc = new CourseService(db, new AbsenceCalculator());
+        var courses = await courseSvc.GetAllForUserAsync(user.Id);
+        Assert.Single(courses);
+        Assert.Equal("Fizik I", courses[0].Name);
+        Assert.Equal("FIZ101", courses[0].Code);
+    }
+
+    [Fact]
+    public async Task AskAsync_FunctionCalling_DeleteCourseWithoutConfirmation_ShouldNotDelete()
+    {
+        await using var db = TestDbHelper.CreateInMemoryContext();
+        var auth = new AuthService(db);
+        var user = await auth.RegisterAsync(new RegisterRequest("Halit", "aitool2@firat.edu.tr", "Test1234!", 60));
+
+        var courseSvc = new CourseService(db, new AbsenceCalculator());
+        var existing = await courseSvc.CreateAsync(user.Id, new CreateCourseRequest("Kimya", "KIM101", null, 30, 14));
+
+        int callCount = 0;
+        var capturedBodies = new List<string>();
+        var handler = new StubHttpMessageHandler((_, body) =>
+        {
+            callCount++;
+            capturedBodies.Add(body ?? string.Empty);
+
+            string payload = callCount == 1
+                ? $$"""
+                  {
+                    "candidates": [{
+                      "content": {
+                        "role": "model",
+                        "parts": [{
+                          "functionCall": {
+                            "name": "delete_course",
+                            "args": { "course_id": {{existing.Id}}, "confirmed": false }
+                          }
+                        }]
+                      }
+                    }]
+                  }
+                  """
+                : """
+                  {
+                    "candidates": [{
+                      "content": {
+                        "role": "model",
+                        "parts": [{ "text": "Kimya dersini silmek istediğine emin misin?" }]
+                      }
+                    }]
+                  }
+                  """;
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var httpClient = new HttpClient(handler);
+        var service = CreateService(db, httpClient, apiKey: "fake-test-key");
+
+        var res = await service.AskAsync(
+            user.Id,
+            "Kimya dersini sil",
+            Array.Empty<AiChatTurn>(),
+            new DateTime(2026, 12, 12, 19, 0, 0));
+
+        Assert.Equal(2, callCount);
+        Assert.False(res.DataMutated);
+        Assert.Contains("\"confirmation_required\":true", capturedBodies[1]);
+
+        var remaining = await courseSvc.GetAllForUserAsync(user.Id);
+        Assert.Single(remaining);
+        Assert.Equal("Kimya", remaining[0].Name);
+    }
 }

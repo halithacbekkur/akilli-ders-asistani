@@ -642,8 +642,17 @@ public sealed class AiAssistantView : XtraUserControl
             _history.Add(new AiChatTurn("user", question));
             _history.Add(new AiChatTurn("model", response.Reply));
 
-            AddChatCard(isUser: false, text: response.Reply, badge: response.EngineLabel);
-            await RefreshDataAsync();
+            string badge = response.DataMutated ? $"{response.EngineLabel} · Güncellendi" : response.EngineLabel;
+            AddChatCard(isUser: false, text: response.Reply, badge: badge);
+
+            if (response.DataMutated)
+            {
+                ScheduleImported?.Invoke(this, EventArgs.Empty);
+            }
+            else
+            {
+                await RefreshDataAsync();
+            }
         }
         catch (DomainException ex)
         {

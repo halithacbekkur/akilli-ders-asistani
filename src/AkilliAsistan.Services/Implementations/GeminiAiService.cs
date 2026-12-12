@@ -179,7 +179,8 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         string systemPrompt = $"""
             Sen Türkçe konuşan, yardımsever ve doğal bir yapay zeka asistanısın.
             Kullanıcı hangi konuda soru sorarsa sorsun (genel sohbet, konu anlatımı, kodlama, günlük konular vb.) hiçbir kısıtlama olmadan normal bir yapay zeka gibi özgürce cevap ver.
-            Kullanıcı yalnızca kendi dersleri, programı, devamsızlık hakları, sınavları veya ödevleri hakkında soru sorarsa aşağıdaki güncel verileri referans al; sorulmadıkça bu verilerden bahsetmene gerek yok.
+            Kullanıcı kendi dersleri, haftalık programı, devamsızlık hakları, sınavları veya ödevleri hakkında soru sorarsa ya da ekleme/güncelleme/silme işlemi isterse aşağıdaki güncel verileri ve tanımlı araçları (function calling) kullan; sorulmadıkça bu verilerden bahsetmene gerek yok.
+            Önemli güvenlik kuralı: Ekleme ve güncelleme işlemlerini kullanıcı istediğinde doğrudan araçları çağırarak yap ve sonucu kısa/net özetle. Ancak herhangi bir SİLME işleminde (delete_*) kullanıcı ilgili kaydı silmeyi bu sohbette açıkça onaylamadıysa kesinlikle confirmed=true gönderme; önce hangi kaydın silineceğini belirtip kullanıcıdan onay iste, kullanıcı onayladığında confirmed=true ile sil.
 
             Güncel Tarih/Saat: {localNow.ToString("d MMMM yyyy dddd HH:mm", new CultureInfo("tr-TR"))}
             Kullanıcının Akademik Verileri:
@@ -213,14 +214,31 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
 
         try
         {
-            string reply = await CallGeminiAsync(systemPrompt, contents, expectJson: false, cancellationToken);
+            var (reply, dataMutated, actions) = await RunChatWithToolsAsync(
+                userId, systemPrompt, contents, localNow, cancellationToken);
+
             if (string.IsNullOrWhiteSpace(reply))
             {
+                if (actions.Count > 0)
+                {
+                    return new AiAdvisorResponse(
+                        $"İşlem tamamlandı: {string.Join("; ", actions)}.",
+                        "Akıllı Asistan",
+                        UsedLiveGemini: true,
+                        DataMutated: dataMutated,
+                        ExecutedActions: actions);
+                }
+
                 reply = BuildLocalAdvisorReply(cleanQuestion, snapshot, localNow);
                 return new AiAdvisorResponse(reply, "Akıllı Asistan", UsedLiveGemini: false);
             }
 
-            return new AiAdvisorResponse(reply.Trim(), "Akıllı Asistan", UsedLiveGemini: true);
+            return new AiAdvisorResponse(
+                reply.Trim(),
+                "Akıllı Asistan",
+                UsedLiveGemini: true,
+                DataMutated: dataMutated,
+                ExecutedActions: actions.Count > 0 ? actions : null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
@@ -333,6 +351,17 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         bool expectJson,
         CancellationToken cancellationToken)
     {
+        string body = await CallGeminiRawAsync(systemInstruction, contents, expectJson, tools: null, cancellationToken);
+        return ExtractCandidateText(body);
+    }
+
+    private async Task<string> CallGeminiRawAsync(
+        string systemInstruction,
+        IReadOnlyList<object> contents,
+        bool expectJson,
+        object? tools,
+        CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(_apiKey))
         {
             throw new InvalidOperationException("Gemini API anahtarı yapılandırılmamış.");
@@ -340,13 +369,13 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
 
         const string fallbackModel = "gemini-3.6-flash";
         (bool success, int statusCode, string body) = await SendGenerateContentAsync(
-            _modelName, systemInstruction, contents, expectJson, cancellationToken);
+            _modelName, systemInstruction, contents, expectJson, tools, cancellationToken);
 
         if (!success && (statusCode is 503 or 429) &&
             !string.Equals(_modelName, fallbackModel, StringComparison.OrdinalIgnoreCase))
         {
             (success, statusCode, body) = await SendGenerateContentAsync(
-                fallbackModel, systemInstruction, contents, expectJson, cancellationToken);
+                fallbackModel, systemInstruction, contents, expectJson, tools, cancellationToken);
         }
 
         if (!success)
@@ -355,7 +384,7 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
             throw new InvalidOperationException(errMsg);
         }
 
-        return ExtractCandidateText(body);
+        return body;
     }
 
     private async Task<(bool Success, int StatusCode, string Body)> SendGenerateContentAsync(
@@ -363,24 +392,28 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         string systemInstruction,
         IReadOnlyList<object> contents,
         bool expectJson,
+        object? tools,
         CancellationToken cancellationToken)
     {
         string url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(modelName)}:generateContent";
 
-        object payload = expectJson
-            ? new
-            {
-                system_instruction = new { parts = new object[] { new { text = systemInstruction } } },
-                contents,
-                generation_config = new { response_mime_type = "application/json" }
-            }
-            : new
-            {
-                system_instruction = new { parts = new object[] { new { text = systemInstruction } } },
-                contents
-            };
+        var payloadDict = new Dictionary<string, object>
+        {
+            ["system_instruction"] = new { parts = new object[] { new { text = systemInstruction } } },
+            ["contents"] = contents
+        };
 
-        string jsonBody = JsonSerializer.Serialize(payload);
+        if (expectJson)
+        {
+            payloadDict["generation_config"] = new { response_mime_type = "application/json" };
+        }
+
+        if (tools is not null)
+        {
+            payloadDict["tools"] = tools;
+        }
+
+        string jsonBody = JsonSerializer.Serialize(payloadDict);
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Headers.Add("x-goog-api-key", _apiKey);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -390,6 +423,707 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         string responseText = await response.Content.ReadAsStringAsync(cancellationToken);
         return (response.IsSuccessStatusCode, (int)response.StatusCode, responseText);
     }
+
+    private async Task<(string Reply, bool DataMutated, List<string> Actions)> RunChatWithToolsAsync(
+        int userId,
+        string systemPrompt,
+        List<object> contents,
+        DateTime localNow,
+        CancellationToken cancellationToken)
+    {
+        object tools = new object[]
+        {
+            new { function_declarations = BuildToolDeclarations() }
+        };
+
+        bool dataMutated = false;
+        var executedActions = new List<string>();
+        const int maxToolRounds = 5;
+
+        for (int round = 0; round <= maxToolRounds; round++)
+        {
+            string rawResponse = await CallGeminiRawAsync(
+                systemPrompt,
+                contents,
+                expectJson: false,
+                tools: round < maxToolRounds ? tools : null,
+                cancellationToken);
+
+            using var doc = JsonDocument.Parse(rawResponse);
+            if (!doc.RootElement.TryGetProperty("candidates", out var candidates) ||
+                candidates.ValueKind != JsonValueKind.Array ||
+                candidates.GetArrayLength() == 0 ||
+                !candidates[0].TryGetProperty("content", out var modelContent) ||
+                !modelContent.TryGetProperty("parts", out var parts) ||
+                parts.ValueKind != JsonValueKind.Array)
+            {
+                return (string.Empty, dataMutated, executedActions);
+            }
+
+            var functionCalls = new List<(string Name, JsonElement Args)>();
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.TryGetProperty("functionCall", out var fc) &&
+                    fc.TryGetProperty("name", out var nameProp) &&
+                    !string.IsNullOrWhiteSpace(nameProp.GetString()))
+                {
+                    JsonElement args = fc.TryGetProperty("args", out var argsProp)
+                        ? argsProp.Clone()
+                        : default;
+                    functionCalls.Add((nameProp.GetString()!, args));
+                }
+            }
+
+            if (functionCalls.Count == 0 || round == maxToolRounds)
+            {
+                string finalText = ExtractCandidateText(rawResponse);
+                return (finalText, dataMutated, executedActions);
+            }
+
+            // Gemini 3.x requires preserving the exact model content (including thoughtSignature)
+            contents.Add(modelContent.Clone());
+
+            var responseParts = new List<object>();
+            foreach (var (name, args) in functionCalls)
+            {
+                var (toolResult, mutated, actionSummary) = await ExecuteToolAsync(
+                    userId, name, args, localNow, cancellationToken);
+
+                if (mutated)
+                {
+                    dataMutated = true;
+                }
+
+                if (!string.IsNullOrWhiteSpace(actionSummary))
+                {
+                    executedActions.Add(actionSummary);
+                }
+
+                responseParts.Add(new
+                {
+                    functionResponse = new
+                    {
+                        name,
+                        response = toolResult
+                    }
+                });
+            }
+
+            contents.Add(new
+            {
+                role = "user",
+                parts = responseParts
+            });
+        }
+
+        return (string.Empty, dataMutated, executedActions);
+    }
+
+    private static object[] BuildToolDeclarations() =>
+    [
+        new
+        {
+            name = "create_course",
+            description = "Kullanıcının hesabına yeni bir ders ekler.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["name"] = new { type = "STRING", description = "Dersin adı (ör. Nesne Tabanlı Programlama)." },
+                    ["code"] = new { type = "STRING", description = "Opsiyonel ders kodu (ör. BMT204)." },
+                    ["instructor"] = new { type = "STRING", description = "Opsiyonel öğretim üyesi adı." },
+                    ["max_absence_percent"] = new { type = "INTEGER", description = "Devamsızlık sınır yüzdesi (varsayılan 30)." },
+                    ["total_sessions"] = new { type = "INTEGER", description = "Dönemlik toplam oturum sayısı (varsayılan 14)." }
+                },
+                required = new[] { "name" }
+            }
+        },
+        new
+        {
+            name = "update_course",
+            description = "Mevcut bir dersin adını, kodunu, hocasını, devamsızlık sınır yüzdesini veya toplam oturum sayısını günceller.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["course_id"] = new { type = "INTEGER", description = "Güncellenecek dersin CourseId değeri." },
+                    ["name"] = new { type = "STRING", description = "Yeni ders adı (boş bırakılırsa mevcut kalır)." },
+                    ["code"] = new { type = "STRING", description = "Yeni ders kodu." },
+                    ["instructor"] = new { type = "STRING", description = "Yeni öğretim üyesi." },
+                    ["max_absence_percent"] = new { type = "INTEGER", description = "Yeni devamsızlık sınır yüzdesi." },
+                    ["total_sessions"] = new { type = "INTEGER", description = "Yeni toplam oturum sayısı." }
+                },
+                required = new[] { "course_id" }
+            }
+        },
+        new
+        {
+            name = "delete_course",
+            description = "Bir dersi ve bağlı kayıtlarını siler. Kullanıcı bu sohbette açıkça onay vermediyse confirmed=false gönderilmelidir.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["course_id"] = new { type = "INTEGER", description = "Silinecek dersin CourseId değeri." },
+                    ["confirmed"] = new { type = "BOOLEAN", description = "Kullanıcı silmeyi açıkça onayladıysa true, aksi halde false." }
+                },
+                required = new[] { "course_id", "confirmed" }
+            }
+        },
+        new
+        {
+            name = "create_schedule_slot",
+            description = "Haftalık ders programına yeni bir ders oturumu ekler.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["course_id"] = new { type = "INTEGER", description = "Dersin CourseId değeri." },
+                    ["day_of_week"] = new { type = "INTEGER", description = "Haftanın günü: 1=Pazartesi, 2=Salı, 3=Çarşamba, 4=Perşembe, 5=Cuma, 6=Cumartesi, 7=Pazar." },
+                    ["start_time"] = new { type = "STRING", description = "Başlangıç saati (HH:mm, ör. 09:00)." },
+                    ["end_time"] = new { type = "STRING", description = "Bitiş saati (HH:mm, ör. 11:00)." },
+                    ["classroom"] = new { type = "STRING", description = "Opsiyonel derslik/salon (ör. B-204)." },
+                    ["reminder_minutes_before"] = new { type = "INTEGER", description = "Opsiyonel dersten kaç dakika önce hatırlatılsın." }
+                },
+                required = new[] { "course_id", "day_of_week", "start_time", "end_time" }
+            }
+        },
+        new
+        {
+            name = "delete_schedule_slot",
+            description = "Haftalık programdan bir oturumu siler. Kullanıcı açıkça onay vermediyse confirmed=false gönderilmelidir.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["slot_id"] = new { type = "INTEGER", description = "Silinecek program oturumunun SlotId değeri." },
+                    ["confirmed"] = new { type = "BOOLEAN", description = "Kullanıcı silmeyi açıkça onayladıysa true, aksi halde false." }
+                },
+                required = new[] { "slot_id", "confirmed" }
+            }
+        },
+        new
+        {
+            name = "record_attendance",
+            description = "Bir ders için yoklama/devamsızlık kaydı oluşturur veya günceller.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["course_id"] = new { type = "INTEGER", description = "Dersin CourseId değeri." },
+                    ["session_date"] = new { type = "STRING", description = "Oturum tarihi (yyyy-MM-dd, ör. 2026-12-12)." },
+                    ["status"] = new { type = "STRING", description = "Yoklama durumu: 'attended' (Katıldı), 'absent' (Katılmadı/Devamsız) veya 'exempt' (İzinli/İptal)." },
+                    ["schedule_slot_id"] = new { type = "INTEGER", description = "Opsiyonel ilgili haftalık program SlotId değeri." },
+                    ["note"] = new { type = "STRING", description = "Opsiyonel yoklama notu." }
+                },
+                required = new[] { "course_id", "session_date", "status" }
+            }
+        },
+        new
+        {
+            name = "delete_attendance",
+            description = "Bir yoklama kaydını siler. Kullanıcı açıkça onay vermediyse confirmed=false gönderilmelidir.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["record_id"] = new { type = "INTEGER", description = "Silinecek yoklama kaydının RecordId değeri." },
+                    ["confirmed"] = new { type = "BOOLEAN", description = "Kullanıcı silmeyi açıkça onayladıysa true, aksi halde false." }
+                },
+                required = new[] { "record_id", "confirmed" }
+            }
+        },
+        new
+        {
+            name = "create_exam",
+            description = "Yeni bir sınav kaydı ekler.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["title"] = new { type = "STRING", description = "Sınav başlığı (ör. Vize, Final)." },
+                    ["exam_date"] = new { type = "STRING", description = "Sınav tarihi ve saati (yyyy-MM-dd HH:mm)." },
+                    ["course_id"] = new { type = "INTEGER", description = "Opsiyonel ilgili dersin CourseId değeri." },
+                    ["location"] = new { type = "STRING", description = "Opsiyonel sınav salonu/derslik." },
+                    ["notes"] = new { type = "STRING", description = "Opsiyonel sınav notları." }
+                },
+                required = new[] { "title", "exam_date" }
+            }
+        },
+        new
+        {
+            name = "update_exam",
+            description = "Mevcut bir sınavı günceller.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["exam_id"] = new { type = "INTEGER", description = "Güncellenecek sınavın ExamId değeri." },
+                    ["title"] = new { type = "STRING", description = "Yeni sınav başlığı." },
+                    ["exam_date"] = new { type = "STRING", description = "Yeni sınav tarih/saati (yyyy-MM-dd HH:mm)." },
+                    ["course_id"] = new { type = "INTEGER", description = "Opsiyonel ders CourseId değeri." },
+                    ["location"] = new { type = "STRING", description = "Yeni sınav salonu." },
+                    ["notes"] = new { type = "STRING", description = "Yeni notlar." }
+                },
+                required = new[] { "exam_id" }
+            }
+        },
+        new
+        {
+            name = "delete_exam",
+            description = "Bir sınav kaydını siler. Kullanıcı açıkça onay vermediyse confirmed=false gönderilmelidir.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["exam_id"] = new { type = "INTEGER", description = "Silinecek sınavın ExamId değeri." },
+                    ["confirmed"] = new { type = "BOOLEAN", description = "Kullanıcı silmeyi açıkça onayladıysa true, aksi halde false." }
+                },
+                required = new[] { "exam_id", "confirmed" }
+            }
+        },
+        new
+        {
+            name = "create_assignment",
+            description = "Yeni bir ödev veya teslim görevi ekler.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["title"] = new { type = "STRING", description = "Ödev başlığı." },
+                    ["due_date"] = new { type = "STRING", description = "Son teslim tarihi ve saati (yyyy-MM-dd HH:mm)." },
+                    ["course_id"] = new { type = "INTEGER", description = "Opsiyonel ilgili dersin CourseId değeri." },
+                    ["description"] = new { type = "STRING", description = "Opsiyonel ödev açıklaması." }
+                },
+                required = new[] { "title", "due_date" }
+            }
+        },
+        new
+        {
+            name = "toggle_assignment_completed",
+            description = "Bir ödevin tamamlandı/bekliyor durumunu değiştirir.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["assignment_id"] = new { type = "INTEGER", description = "Ödevin AssignmentId değeri." }
+                },
+                required = new[] { "assignment_id" }
+            }
+        },
+        new
+        {
+            name = "delete_assignment",
+            description = "Bir ödev kaydını siler. Kullanıcı açıkça onay vermediyse confirmed=false gönderilmelidir.",
+            parameters = new
+            {
+                type = "OBJECT",
+                properties = new Dictionary<string, object>
+                {
+                    ["assignment_id"] = new { type = "INTEGER", description = "Silinecek ödevin AssignmentId değeri." },
+                    ["confirmed"] = new { type = "BOOLEAN", description = "Kullanıcı silmeyi açıkça onayladıysa true, aksi halde false." }
+                },
+                required = new[] { "assignment_id", "confirmed" }
+            }
+        }
+    ];
+
+    private async Task<(object Result, bool Mutated, string? ActionSummary)> ExecuteToolAsync(
+        int userId,
+        string toolName,
+        JsonElement args,
+        DateTime localNow,
+        CancellationToken ct)
+    {
+        try
+        {
+            switch (toolName)
+            {
+                case "create_course":
+                {
+                    string name = GetStringArg(args, "name") ?? throw new ValidationException("Ders adı gerekli.");
+                    string? code = GetStringArg(args, "code");
+                    string? instructor = GetStringArg(args, "instructor");
+                    short maxPercent = (short)(GetIntArg(args, "max_absence_percent") ?? 30);
+                    short totalSessions = (short)(GetIntArg(args, "total_sessions") ?? 14);
+                    var created = await _courseService.CreateAsync(
+                        userId, new CreateCourseRequest(name, code, instructor, maxPercent, totalSessions), ct);
+                    return (
+                        new { ok = true, course_id = created.Id, name = created.Name, code = created.Code, max_allowed_absences = created.Stats.MaxAllowedAbsences },
+                        true,
+                        $"Ders eklendi: {created.Name}");
+                }
+
+                case "update_course":
+                {
+                    int courseId = GetIntArg(args, "course_id") ?? throw new ValidationException("course_id gerekli.");
+                    var existing = await _courseService.GetByIdAsync(userId, courseId, ct);
+                    string name = GetStringArg(args, "name") ?? existing.Name;
+                    string? code = HasArg(args, "code") ? GetStringArg(args, "code") : existing.Code;
+                    string? instructor = HasArg(args, "instructor") ? GetStringArg(args, "instructor") : existing.Instructor;
+                    short maxPercent = (short)(GetIntArg(args, "max_absence_percent") ?? existing.MaxAbsencePercent);
+                    short totalSessions = (short)(GetIntArg(args, "total_sessions") ?? existing.TotalSessions);
+                    var updated = await _courseService.UpdateAsync(
+                        userId, new UpdateCourseRequest(courseId, name, code, instructor, maxPercent, totalSessions), ct);
+                    return (
+                        new { ok = true, course_id = updated.Id, name = updated.Name, max_allowed_absences = updated.Stats.MaxAllowedAbsences },
+                        true,
+                        $"Ders güncellendi: {updated.Name}");
+                }
+
+                case "delete_course":
+                {
+                    int courseId = GetIntArg(args, "course_id") ?? throw new ValidationException("course_id gerekli.");
+                    bool confirmed = GetBoolArg(args, "confirmed");
+                    var existing = await _courseService.GetByIdAsync(userId, courseId, ct);
+                    if (!confirmed)
+                    {
+                        return (
+                            new
+                            {
+                                ok = false,
+                                confirmation_required = true,
+                                message = $"'{existing.Name}' dersini (ve bağlı program/yoklama kayıtlarını) silmek için kullanıcıdan açık onay al. Kullanıcı onayladığında confirmed=true ile tekrar çağır."
+                            },
+                            false,
+                            null);
+                    }
+
+                    await _courseService.DeleteAsync(userId, courseId, ct);
+                    return (new { ok = true, deleted_course = existing.Name }, true, $"Ders silindi: {existing.Name}");
+                }
+
+                case "create_schedule_slot":
+                {
+                    int courseId = GetIntArg(args, "course_id") ?? throw new ValidationException("course_id gerekli.");
+                    int dayInt = GetIntArg(args, "day_of_week") ?? throw new ValidationException("day_of_week (1-7) gerekli.");
+                    if (dayInt < 1 || dayInt > 7)
+                    {
+                        throw new ValidationException("day_of_week 1 (Pazartesi) ile 7 (Pazar) arasında olmalıdır.");
+                    }
+
+                    var startTime = ParseTimeOnlyArg(args, "start_time");
+                    var endTime = ParseTimeOnlyArg(args, "end_time");
+                    string? classroom = GetStringArg(args, "classroom");
+                    int? reminder = GetIntArg(args, "reminder_minutes_before");
+                    var created = await _scheduleService.CreateAsync(
+                        userId,
+                        new CreateScheduleSlotRequest(courseId, (IsoDayOfWeek)dayInt, startTime, endTime, classroom, reminder),
+                        ct);
+                    return (
+                        new { ok = true, slot_id = created.Id, course = created.CourseName, day = FormatDayTr(created.DayOfWeek), time = $"{created.StartTime:HH\\:mm}-{created.EndTime:HH\\:mm}", classroom = created.Classroom },
+                        true,
+                        $"Program eklendi: {created.CourseName} ({FormatDayTr(created.DayOfWeek)} {created.StartTime:HH\\:mm}-{created.EndTime:HH\\:mm})");
+                }
+
+                case "delete_schedule_slot":
+                {
+                    int slotId = GetIntArg(args, "slot_id") ?? throw new ValidationException("slot_id gerekli.");
+                    bool confirmed = GetBoolArg(args, "confirmed");
+                    if (!confirmed)
+                    {
+                        return (
+                            new
+                            {
+                                ok = false,
+                                confirmation_required = true,
+                                message = $"SlotId={slotId} program oturumunu silmek için kullanıcıdan açık onay al. Onayladığında confirmed=true ile tekrar çağır."
+                            },
+                            false,
+                            null);
+                    }
+
+                    await _scheduleService.DeleteAsync(userId, slotId, ct);
+                    return (new { ok = true, deleted_slot_id = slotId }, true, $"Program oturumu silindi (#{slotId})");
+                }
+
+                case "record_attendance":
+                {
+                    int courseId = GetIntArg(args, "course_id") ?? throw new ValidationException("course_id gerekli.");
+                    var sessionDate = ParseDateOnlyArg(args, "session_date", localNow);
+                    var status = ParseAttendanceStatusArg(args, "status");
+                    int? slotId = GetIntArg(args, "schedule_slot_id");
+                    string? note = GetStringArg(args, "note");
+                    var rec = await _attendanceService.RecordOrUpdateAsync(
+                        userId,
+                        new RecordAttendanceRequest(courseId, slotId, sessionDate, status, note),
+                        ct);
+                    return (
+                        new { ok = true, record_id = rec.Id, course = rec.CourseName, date = rec.SessionDate.ToString("yyyy-MM-dd"), status = rec.Status.ToString() },
+                        true,
+                        $"Yoklama kaydedildi: {rec.CourseName} ({rec.SessionDate:dd.MM.yyyy})");
+                }
+
+                case "delete_attendance":
+                {
+                    int recordId = GetIntArg(args, "record_id") ?? throw new ValidationException("record_id gerekli.");
+                    bool confirmed = GetBoolArg(args, "confirmed");
+                    if (!confirmed)
+                    {
+                        return (
+                            new
+                            {
+                                ok = false,
+                                confirmation_required = true,
+                                message = $"RecordId={recordId} yoklama kaydını silmek için kullanıcıdan açık onay al. Onayladığında confirmed=true ile tekrar çağır."
+                            },
+                            false,
+                            null);
+                    }
+
+                    await _attendanceService.DeleteAsync(userId, recordId, ct);
+                    return (new { ok = true, deleted_record_id = recordId }, true, $"Yoklama kaydı silindi (#{recordId})");
+                }
+
+                case "create_exam":
+                {
+                    string title = GetStringArg(args, "title") ?? throw new ValidationException("Sınav başlığı gerekli.");
+                    var examDate = ParseDateTimeArg(args, "exam_date");
+                    int? courseId = GetIntArg(args, "course_id");
+                    string? location = GetStringArg(args, "location");
+                    string? notes = GetStringArg(args, "notes");
+                    var created = await _examService.CreateAsync(
+                        userId, new CreateExamRequest(courseId, title, examDate, location, notes), ct);
+                    return (
+                        new { ok = true, exam_id = created.Id, title = created.Title, date = created.ExamDate.ToString("yyyy-MM-dd HH:mm"), location = created.Location },
+                        true,
+                        $"Sınav eklendi: {created.Title}");
+                }
+
+                case "update_exam":
+                {
+                    int examId = GetIntArg(args, "exam_id") ?? throw new ValidationException("exam_id gerekli.");
+                    var exams = await _examService.GetAllForUserAsync(userId, ct);
+                    var existing = exams.FirstOrDefault(e => e.Id == examId)
+                        ?? throw new NotFoundException("Güncellenecek sınav bulunamadı.");
+                    string title = GetStringArg(args, "title") ?? existing.Title;
+                    var examDate = HasArg(args, "exam_date") ? ParseDateTimeArg(args, "exam_date") : existing.ExamDate;
+                    int? courseId = HasArg(args, "course_id") ? GetIntArg(args, "course_id") : existing.CourseId;
+                    string? location = HasArg(args, "location") ? GetStringArg(args, "location") : existing.Location;
+                    string? notes = HasArg(args, "notes") ? GetStringArg(args, "notes") : existing.Notes;
+                    var updated = await _examService.UpdateAsync(
+                        userId, new UpdateExamRequest(examId, courseId, title, examDate, location, notes), ct);
+                    return (
+                        new { ok = true, exam_id = updated.Id, title = updated.Title, date = updated.ExamDate.ToString("yyyy-MM-dd HH:mm") },
+                        true,
+                        $"Sınav güncellendi: {updated.Title}");
+                }
+
+                case "delete_exam":
+                {
+                    int examId = GetIntArg(args, "exam_id") ?? throw new ValidationException("exam_id gerekli.");
+                    bool confirmed = GetBoolArg(args, "confirmed");
+                    var exams = await _examService.GetAllForUserAsync(userId, ct);
+                    var existing = exams.FirstOrDefault(e => e.Id == examId)
+                        ?? throw new NotFoundException("Silinecek sınav bulunamadı.");
+                    if (!confirmed)
+                    {
+                        return (
+                            new
+                            {
+                                ok = false,
+                                confirmation_required = true,
+                                message = $"'{existing.Title}' ({existing.ExamDate:dd.MM.yyyy HH:mm}) sınavını silmek için kullanıcıdan açık onay al. Onayladığında confirmed=true ile tekrar çağır."
+                            },
+                            false,
+                            null);
+                    }
+
+                    await _examService.DeleteAsync(userId, examId, ct);
+                    return (new { ok = true, deleted_exam = existing.Title }, true, $"Sınav silindi: {existing.Title}");
+                }
+
+                case "create_assignment":
+                {
+                    string title = GetStringArg(args, "title") ?? throw new ValidationException("Ödev başlığı gerekli.");
+                    var dueDate = ParseDateTimeArg(args, "due_date");
+                    int? courseId = GetIntArg(args, "course_id");
+                    string? description = GetStringArg(args, "description");
+                    var created = await _assignmentService.CreateAsync(
+                        userId, new CreateAssignmentRequest(courseId, title, description, dueDate), ct);
+                    return (
+                        new { ok = true, assignment_id = created.Id, title = created.Title, due_date = created.DueDate.ToString("yyyy-MM-dd HH:mm") },
+                        true,
+                        $"Ödev eklendi: {created.Title}");
+                }
+
+                case "toggle_assignment_completed":
+                {
+                    int assignmentId = GetIntArg(args, "assignment_id") ?? throw new ValidationException("assignment_id gerekli.");
+                    var updated = await _assignmentService.ToggleCompleteAsync(userId, assignmentId, ct);
+                    string stateText = updated.IsCompleted ? "Tamamlandı" : "Bekliyor";
+                    return (
+                        new { ok = true, assignment_id = updated.Id, title = updated.Title, is_completed = updated.IsCompleted },
+                        true,
+                        $"Ödev güncellendi: {updated.Title} ({stateText})");
+                }
+
+                case "delete_assignment":
+                {
+                    int assignmentId = GetIntArg(args, "assignment_id") ?? throw new ValidationException("assignment_id gerekli.");
+                    bool confirmed = GetBoolArg(args, "confirmed");
+                    var assignments = await _assignmentService.GetAllForUserAsync(userId, ct);
+                    var existing = assignments.FirstOrDefault(a => a.Id == assignmentId)
+                        ?? throw new NotFoundException("Silinecek ödev bulunamadı.");
+                    if (!confirmed)
+                    {
+                        return (
+                            new
+                            {
+                                ok = false,
+                                confirmation_required = true,
+                                message = $"'{existing.Title}' ödevini silmek için kullanıcıdan açık onay al. Onayladığında confirmed=true ile tekrar çağır."
+                            },
+                            false,
+                            null);
+                    }
+
+                    await _assignmentService.DeleteAsync(userId, assignmentId, ct);
+                    return (new { ok = true, deleted_assignment = existing.Title }, true, $"Ödev silindi: {existing.Title}");
+                }
+
+                default:
+                    return (new { ok = false, error = $"Tanımsız araç: {toolName}" }, false, null);
+            }
+        }
+        catch (Exception ex) when (ex is DomainException or FormatException or ArgumentException)
+        {
+            return (new { ok = false, error = ex.Message }, false, null);
+        }
+    }
+
+    private static bool HasArg(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object && args.TryGetProperty(name, out var prop) && prop.ValueKind != JsonValueKind.Null;
+
+    private static string? GetStringArg(JsonElement args, string name)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var prop) || prop.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        string? raw = prop.ValueKind == JsonValueKind.String ? prop.GetString() : prop.ToString();
+        return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+    }
+
+    private static int? GetIntArg(JsonElement args, string name)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var prop) || prop.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out int intVal))
+        {
+            return intVal;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out double dblVal))
+        {
+            return (int)Math.Round(dblVal);
+        }
+
+        return int.TryParse(prop.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)
+            ? parsed
+            : null;
+    }
+
+    private static bool GetBoolArg(JsonElement args, string name)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var prop))
+        {
+            return false;
+        }
+
+        if (prop.ValueKind == JsonValueKind.True) return true;
+        if (prop.ValueKind == JsonValueKind.False) return false;
+        return bool.TryParse(prop.ToString(), out bool parsed) && parsed;
+    }
+
+    private static TimeOnly ParseTimeOnlyArg(JsonElement args, string name)
+    {
+        string raw = GetStringArg(args, name) ?? throw new ValidationException($"{name} saati gerekli (HH:mm).");
+        if (TimeOnly.TryParseExact(raw, ["H:mm", "HH:mm", "H:mm:ss", "HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t))
+        {
+            return t;
+        }
+
+        throw new ValidationException($"Geçersiz saat biçimi ({name}): '{raw}'. Örnek: 09:00");
+    }
+
+    private static DateOnly ParseDateOnlyArg(JsonElement args, string name, DateTime localNow)
+    {
+        string? raw = GetStringArg(args, name);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return DateOnly.FromDateTime(localNow);
+        }
+
+        if (DateOnly.TryParseExact(raw, ["yyyy-MM-dd", "dd.MM.yyyy", "dd/MM/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ||
+            DateOnly.TryParse(raw, CultureInfo.InvariantCulture, out d))
+        {
+            return d;
+        }
+
+        throw new ValidationException($"Geçersiz tarih biçimi ({name}): '{raw}'. Örnek: 2026-12-12");
+    }
+
+    private static DateTime ParseDateTimeArg(JsonElement args, string name)
+    {
+        string raw = GetStringArg(args, name) ?? throw new ValidationException($"{name} tarih/saati gerekli.");
+        string[] formats =
+        [
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-ddTHH:mm",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-ddTHH:mm:ss",
+            "dd.MM.yyyy HH:mm",
+            "yyyy-MM-dd"
+        ];
+        if (DateTime.TryParseExact(raw, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt) ||
+            DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out dt))
+        {
+            return dt;
+        }
+
+        throw new ValidationException($"Geçersiz tarih/saat biçimi ({name}): '{raw}'. Örnek: 2026-12-20 10:00");
+    }
+
+    private static AttendanceStatus ParseAttendanceStatusArg(JsonElement args, string name)
+    {
+        string raw = (GetStringArg(args, name) ?? string.Empty).Trim().ToLowerInvariant();
+        return raw switch
+        {
+            "attended" or "katildi" or "katıldı" or "var" => AttendanceStatus.Attended,
+            "absent" or "katilmadi" or "katılmadı" or "yok" or "devamsiz" or "devamsız" => AttendanceStatus.Absent,
+            "exempt" or "cancelled" or "izinli" or "iptal" or "cancelledorexempt" => AttendanceStatus.CancelledOrExempt,
+            _ => throw new ValidationException($"Geçersiz yoklama durumu: '{raw}'. 'attended', 'absent' veya 'exempt' kullanın.")
+        };
+    }
+
+    private static string FormatDayTr(IsoDayOfWeek day) => day switch
+    {
+        IsoDayOfWeek.Monday => "Pazartesi",
+        IsoDayOfWeek.Tuesday => "Salı",
+        IsoDayOfWeek.Wednesday => "Çarşamba",
+        IsoDayOfWeek.Thursday => "Perşembe",
+        IsoDayOfWeek.Friday => "Cuma",
+        IsoDayOfWeek.Saturday => "Cumartesi",
+        IsoDayOfWeek.Sunday => "Pazar",
+        _ => day.ToString()
+    };
 
     private static string? ExtractApiErrorMessage(string responseJson)
     {
@@ -718,19 +1452,31 @@ public sealed partial class GeminiAiService : IAiScheduleParser, IAcademicAdviso
         sb.AppendLine("Dersler ve Devamsızlıklar:");
         foreach (var c in courses.OrderByDescending(c => c.Stats.RiskLevel))
         {
-            sb.AppendLine($"- {c.Code ?? "-"} {c.Name}: {c.Stats.AbsentCount}/{c.Stats.MaxAllowedAbsences} devamsızlık, kalan hak {Math.Max(0, c.Stats.RemainingAbsences)}, durum: {c.Stats.RiskLevel}");
+            sb.AppendLine($"- [CourseId: {c.Id}] {c.Code ?? "-"} {c.Name} (Hoca: {c.Instructor ?? "-"}, Sınır: %{c.MaxAbsencePercent}/{c.TotalSessions} oturum): {c.Stats.AbsentCount}/{c.Stats.MaxAllowedAbsences} devamsızlık, kalan hak {Math.Max(0, c.Stats.RemainingAbsences)}, durum: {c.Stats.RiskLevel}");
         }
 
-        sb.AppendLine("Yaklaşan Sınavlar:");
-        foreach (var e in upcomingExams.Take(5))
+        sb.AppendLine("Haftalık Ders Programı:");
+        foreach (var s in slots.OrderBy(x => x.DayOfWeek).ThenBy(x => x.StartTime))
         {
-            sb.AppendLine($"- {e.ExamDate:dd.MM.yyyy HH:mm} · {e.Title} ({e.CourseName ?? "Genel"}) @ {e.Location ?? "-"}");
+            sb.AppendLine($"- [SlotId: {s.Id}] {FormatDayTr(s.DayOfWeek)} {s.StartTime:HH\\:mm}-{s.EndTime:HH\\:mm} · {s.CourseName} (CourseId: {s.CourseId}) @ {s.Classroom ?? "-"}");
         }
 
-        sb.AppendLine("Bekleyen Ödevler:");
-        foreach (var a in pendingAssignments.Take(5))
+        sb.AppendLine("Son Yoklama Kayıtları:");
+        foreach (var r in history.OrderByDescending(x => x.SessionDate).Take(10))
         {
-            sb.AppendLine($"- {a.DueDate:dd.MM.yyyy HH:mm} · {a.Title} ({a.CourseName ?? "Genel"})");
+            sb.AppendLine($"- [RecordId: {r.Id}] {r.SessionDate:yyyy-MM-dd} · {r.CourseName} (CourseId: {r.CourseId}) · {r.Status}");
+        }
+
+        sb.AppendLine("Sınavlar:");
+        foreach (var e in exams.OrderBy(x => x.ExamDate).Take(15))
+        {
+            sb.AppendLine($"- [ExamId: {e.Id}] {e.ExamDate:yyyy-MM-dd HH:mm} · {e.Title} ({e.CourseName ?? "Genel"}) @ {e.Location ?? "-"}");
+        }
+
+        sb.AppendLine("Ödevler:");
+        foreach (var a in assignments.OrderBy(x => x.IsCompleted).ThenBy(x => x.DueDate).Take(15))
+        {
+            sb.AppendLine($"- [AssignmentId: {a.Id}] {a.DueDate:yyyy-MM-dd HH:mm} · {a.Title} ({a.CourseName ?? "Genel"}) · {(a.IsCompleted ? "Tamamlandı" : "Bekliyor")}");
         }
 
         return new AcademicSnapshot(context, courses, todaySlots, nextTodaySlot, upcomingExams, pendingAssignments, pending, sb.ToString());

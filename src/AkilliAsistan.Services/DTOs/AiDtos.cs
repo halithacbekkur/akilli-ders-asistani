@@ -2,7 +2,12 @@ namespace AkilliAsistan.Services.DTOs;
 
 public sealed record AiChatTurn(string Role, string Content);
 
-public sealed record AiAdvisorResponse(string Reply, string EngineLabel, bool UsedLiveGemini);
+public sealed record AiAdvisorResponse(
+    string Reply,
+    string EngineLabel,
+    bool UsedLiveGemini,
+    bool DataMutated = false,
+    IReadOnlyList<string>? ExecutedActions = null);
 
 public sealed record AiAcademicContextDto(
     double AttendanceRatePercent,
