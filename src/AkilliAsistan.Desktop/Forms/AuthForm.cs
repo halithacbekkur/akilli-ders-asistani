@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using AkilliAsistan.Core.Exceptions;
 using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Desktop.Controls;
@@ -615,13 +616,13 @@ public sealed class AuthForm : XtraForm
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
         bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
-        Color watermarkColor = isDark
-            ? Color.FromArgb(14, 255, 255, 255)
-            : Color.FromArgb(12, 11, 59, 60);
-
-        var capSvg = SvgIcons.Get("grad-cap", watermarkColor);
+        Color baseColor = isDark ? Color.White : ColorTranslator.FromHtml("#0B3B3C");
+        var capSvg = SvgIcons.Get("grad-cap", baseColor);
         using var bmp = SvgBitmap.Create(capSvg).Render(new Size(136, 136), null);
-        g.DrawImage(bmp, _rightPanel.ClientSize.Width - 118, 28, 136, 136);
+        using var attrs = new ImageAttributes();
+        attrs.SetColorMatrix(new ColorMatrix { Matrix33 = isDark ? 0.055f : 0.045f });
+        var destRect = new Rectangle(_rightPanel.ClientSize.Width - 118, 28, 136, 136);
+        g.DrawImage(bmp, destRect, 0, 0, bmp.Width, bmp.Height, GraphicsUnit.Pixel, attrs);
     }
 
     private void ApplyTheme()
@@ -1085,7 +1086,6 @@ public sealed class AuthForm : XtraForm
 
             DoubleBuffered = true;
             ResizeRedraw = true;
-            Height = InputBoxHeight;
             Cursor = Cursors.IBeam;
 
             InnerEdit = new TextEdit();
@@ -1126,6 +1126,7 @@ public sealed class AuthForm : XtraForm
             };
 
             Controls.Add(InnerEdit);
+            Height = InputBoxHeight;
             ApplyTheme();
             LayoutInnerEdit();
         }
@@ -1156,6 +1157,11 @@ public sealed class AuthForm : XtraForm
 
         private void LayoutInnerEdit()
         {
+            if (InnerEdit is null)
+            {
+                return;
+            }
+
             int left = 42;
             int right = _isPassword ? 42 : 12;
             int editW = Math.Max(40, Width - left - right);
@@ -1213,6 +1219,11 @@ public sealed class AuthForm : XtraForm
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (Width < 20 || Height < 20)
+            {
+                return;
+            }
+
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var p = ThemePalette.Current;
