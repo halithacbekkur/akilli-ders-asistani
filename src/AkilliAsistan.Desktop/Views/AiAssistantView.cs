@@ -602,7 +602,7 @@ public sealed class AiAssistantView : XtraUserControl
     {
         AddChatCard(
             isUser: false,
-            text: "Merhaba! Canlı ders programın, devamsızlık hakların, yaklaşan sınav ve ödevlerin üzerinden bana istediğini sorabilir veya 'Ders Programı Aktar' sekmesinden görsel/metinle programını otomatik yükleyebilirsin.",
+            text: "Merhaba! Bana istediğin her konuda soru sorabilir, derslerin veya programın hakkında destek alabilir ya da 'Ders Programı Aktar' sekmesinden görsel/metinle programını otomatik yükleyebilirsin.",
             badge: "Akıllı Asistan");
     }
 
