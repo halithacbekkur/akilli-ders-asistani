@@ -9,6 +9,7 @@ using AkilliAsistan.Desktop.Controls;
 using AkilliAsistan.Desktop.Infrastructure;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Services.DTOs;
+using AkilliAsistan.Services.Implementations;
 using AkilliAsistan.Services.Interfaces;
 using DevExpress.Utils;
 using DevExpress.Utils.Svg;
@@ -57,8 +58,12 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly SimpleButton _goImportBtn;
     private readonly SimpleButton _analyzeRiskBtn;
     private readonly LabelControl _recentTitleLabel;
+    private readonly SimpleButton _clearHistoryBtn;
     private readonly Panel _recentListHost;
+    private readonly LabelControl _recentEmptyLabel;
     private readonly List<SavedChatThread> _recentThreads = new();
+    private Guid _activeThreadId = Guid.NewGuid();
+    private int? _loadedHistoryUserId;
     private bool _composerFocused;
     private string? _lastUserPrompt;
 
@@ -421,10 +426,51 @@ public sealed class AiAssistantView : XtraUserControl
 
         var recentCard = new ModernCardPanel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         var recentBody = new Panel { Dock = DockStyle.Fill };
-        _recentTitleLabel = CreateHeaderLabel("Son Sohbetler");
+
+        var recentHeader = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 28,
+            Padding = new Padding(0, 0, 0, 4)
+        };
+        _recentTitleLabel = new LabelControl
+        {
+            Text = "Son Sohbetler",
+            Dock = DockStyle.Left,
+            AutoSizeMode = LabelAutoSizeMode.Horizontal
+        };
+        _recentTitleLabel.Appearance.Font = ThemeTypography.SectionTitle;
+        _recentTitleLabel.Appearance.Options.UseFont = true;
+        _recentTitleLabel.Appearance.Options.UseForeColor = true;
+
+        _clearHistoryBtn = new SimpleButton
+        {
+            Text = "Temizle",
+            Dock = DockStyle.Right,
+            Width = 62,
+            Height = 22,
+            Visible = false,
+            AllowFocus = false
+        };
+        _clearHistoryBtn.Click += (_, _) => ClearAllThreads();
+
+        recentHeader.Controls.Add(_clearHistoryBtn);
+        recentHeader.Controls.Add(_recentTitleLabel);
+
         _recentListHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        _recentEmptyLabel = new LabelControl
+        {
+            Text = "Henüz kayıtlı sohbet yok.\nBir soru sorduğunda sohbetlerin otomatik olarak burada saklanır.",
+            Dock = DockStyle.Top,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Padding = new Padding(0, 8, 0, 0)
+        };
+        _recentEmptyLabel.Appearance.Font = ThemeTypography.Caption;
+        _recentEmptyLabel.Appearance.Options.UseFont = true;
+        _recentEmptyLabel.Appearance.Options.UseForeColor = true;
+
         recentBody.Controls.Add(_recentListHost);
-        recentBody.Controls.Add(_recentTitleLabel);
+        recentBody.Controls.Add(recentHeader);
         recentCard.Controls.Add(recentBody);
 
         rightCol.Controls.Add(contextCard, 0, 0);
@@ -609,6 +655,19 @@ public sealed class AiAssistantView : XtraUserControl
         _quickActionTitle.Appearance.ForeColor = p.TextPrimary;
         _recentTitleLabel.Parent!.BackColor = p.Surface;
         _recentTitleLabel.Appearance.ForeColor = p.TextPrimary;
+        _clearHistoryBtn.ButtonStyle = BorderStyles.UltraFlat;
+        _clearHistoryBtn.ShowFocusRectangle = DefaultBoolean.False;
+        _clearHistoryBtn.Appearance.BackColor = p.Surface;
+        _clearHistoryBtn.Appearance.BorderColor = p.Surface;
+        _clearHistoryBtn.Appearance.ForeColor = p.TextSecondary;
+        _clearHistoryBtn.Appearance.Font = ThemeTypography.Caption;
+        _clearHistoryBtn.Appearance.Options.UseBackColor = true;
+        _clearHistoryBtn.Appearance.Options.UseBorderColor = true;
+        _clearHistoryBtn.Appearance.Options.UseForeColor = true;
+        _clearHistoryBtn.Appearance.Options.UseFont = true;
+        _clearHistoryBtn.AppearanceHovered.ForeColor = p.CriticalFore;
+        _clearHistoryBtn.AppearanceHovered.Options.UseForeColor = true;
+        _recentEmptyLabel.Appearance.ForeColor = p.TextMuted;
         _recentListHost.BackColor = p.Surface;
         _statusDotPanel.Invalidate();
 
@@ -728,9 +787,29 @@ public sealed class AiAssistantView : XtraUserControl
             return;
         }
 
+        int currentUserId = _session.CurrentUserId!.Value;
+        if (_loadedHistoryUserId != currentUserId)
+        {
+            bool switchingUser = _loadedHistoryUserId.HasValue;
+            _loadedHistoryUserId = currentUserId;
+            _recentThreads.Clear();
+            _recentThreads.AddRange(ChatHistoryStore.Load(currentUserId));
+
+            if (switchingUser)
+            {
+                _activeThreadId = Guid.NewGuid();
+                _history.Clear();
+                _lastUserPrompt = null;
+                _chatStack.Controls.Clear();
+                AddWelcomeBubble();
+            }
+
+            RebuildRecentChatsList();
+        }
+
         try
         {
-            var ctx = await _advisorService.GetContextAsync(_session.CurrentUserId!.Value, DateTime.Now);
+            var ctx = await _advisorService.GetContextAsync(currentUserId, DateTime.Now);
             _ctxRateValue.Text = $"%{ctx.AttendanceRatePercent:0.#}";
             _ctxRateValue.Appearance.ForeColor = ThemePalette.Primary;
 
@@ -750,7 +829,13 @@ public sealed class AiAssistantView : XtraUserControl
 
     private void ResetChat()
     {
-        ArchiveCurrentThreadIfNotEmpty();
+        if (_isChatBusy)
+        {
+            return;
+        }
+
+        PersistCurrentThread();
+        _activeThreadId = Guid.NewGuid();
         _history.Clear();
         _lastUserPrompt = null;
         _chatStack.Controls.Clear();
@@ -758,101 +843,94 @@ public sealed class AiAssistantView : XtraUserControl
         RebuildRecentChatsList();
     }
 
-    private void ArchiveCurrentThreadIfNotEmpty()
+    private void PersistCurrentThread()
     {
         if (_history.Count == 0)
         {
             return;
         }
 
-        string firstUser = _history.FirstOrDefault(t => string.Equals(t.Role, "user", StringComparison.OrdinalIgnoreCase))?.Content
-            ?? "Sohbet";
-        string title = firstUser.Length > 34 ? firstUser[..31].TrimEnd() + "..." : firstUser;
-        _recentThreads.RemoveAll(t => string.Equals(t.Title, title, StringComparison.OrdinalIgnoreCase));
-        _recentThreads.Insert(0, new SavedChatThread(title, _history.ToList()));
-        if (_recentThreads.Count > 5)
+        string title = ChatHistoryStore.BuildTitleFromHistory(_history);
+        var updated = new SavedChatThread(_activeThreadId, title, DateTime.Now, _history.ToList());
+
+        _recentThreads.RemoveAll(t => t.Id == _activeThreadId);
+        _recentThreads.Insert(0, updated);
+        if (_recentThreads.Count > 15)
         {
-            _recentThreads.RemoveAt(_recentThreads.Count - 1);
+            _recentThreads.RemoveRange(15, _recentThreads.Count - 15);
+        }
+
+        if (_session.IsAuthenticated && _session.CurrentUserId.HasValue)
+        {
+            ChatHistoryStore.Save(_session.CurrentUserId.Value, _recentThreads);
         }
     }
 
     private void RebuildRecentChatsList()
     {
+        _recentListHost.SuspendLayout();
         _recentListHost.Controls.Clear();
-        var items = new List<(string Title, Action OnClick, bool Highlighted)>();
 
-        if (_recentThreads.Count > 0)
+        _clearHistoryBtn.Visible = _recentThreads.Count > 0;
+
+        if (_recentThreads.Count == 0)
         {
-            for (int i = 0; i < _recentThreads.Count; i++)
-            {
-                var thread = _recentThreads[i];
-                items.Add((thread.Title, () => RestoreThread(thread), i == 0));
-            }
-        }
-        else
-        {
-            items.Add(("Devamsızlık risk analizi", async () => await SendPromptAsync("Devamsızlık açısından en riskli derslerimi analiz et."), true));
-            items.Add(("Yaklaşan sınav ve ödev takvimi", async () => await SendPromptAsync("Yaklaşan sınav ve ödev takvimimi özetle."), false));
+            _recentListHost.Controls.Add(_recentEmptyLabel);
+            _recentListHost.ResumeLayout();
+            return;
         }
 
-        for (int i = items.Count - 1; i >= 0; i--)
+        for (int i = _recentThreads.Count - 1; i >= 0; i--)
         {
-            var (title, action, highlighted) = items[i];
-            var btn = new SimpleButton
-            {
-                Text = title,
-                Dock = DockStyle.Top,
-                Height = 32,
-                Padding = new Padding(10, 0, 8, 0),
-                Tag = highlighted,
-                AllowFocus = false
-            };
-            btn.Appearance.TextOptions.HAlignment = HorzAlignment.Near;
-            btn.Appearance.Options.UseTextOptions = true;
-            btn.Click += (_, _) => action();
+            var thread = _recentThreads[i];
+            var row = new RecentThreadRow(
+                thread,
+                isActive: thread.Id == _activeThreadId,
+                onSelect: () => RestoreThread(thread),
+                onDelete: () => DeleteThread(thread));
 
-            if (i < items.Count - 1)
+            if (i < _recentThreads.Count - 1)
             {
-                _recentListHost.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 6, BackColor = Color.Transparent });
+                _recentListHost.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 4, BackColor = Color.Transparent });
             }
 
-            _recentListHost.Controls.Add(btn);
+            _recentListHost.Controls.Add(row);
         }
 
+        _recentListHost.ResumeLayout();
         StyleRecentChatButtons();
     }
 
     private void StyleRecentChatButtons()
     {
-        var p = ThemePalette.Current;
         foreach (Control c in _recentListHost.Controls)
         {
-            if (c is SimpleButton btn)
+            if (c is RecentThreadRow row)
             {
-                bool highlighted = btn.Tag is true;
-                btn.ButtonStyle = BorderStyles.UltraFlat;
-                btn.ShowFocusRectangle = DefaultBoolean.False;
-                btn.Appearance.BackColor = highlighted ? p.SurfaceSubtle : p.Surface;
-                btn.Appearance.BorderColor = highlighted ? p.Border : p.Surface;
-                btn.Appearance.ForeColor = highlighted ? p.TextPrimary : p.TextSecondary;
-                btn.Appearance.Font = ThemeTypography.Body;
-                btn.Appearance.Options.UseBackColor = true;
-                btn.Appearance.Options.UseBorderColor = true;
-                btn.Appearance.Options.UseForeColor = true;
-                btn.Appearance.Options.UseFont = true;
-                btn.AppearanceHovered.BackColor = p.SurfaceSubtle;
-                btn.AppearanceHovered.ForeColor = p.TextPrimary;
-                btn.AppearanceHovered.Options.UseBackColor = true;
-                btn.AppearanceHovered.Options.UseForeColor = true;
+                row.Invalidate();
             }
         }
     }
 
     private void RestoreThread(SavedChatThread thread)
     {
+        if (_isChatBusy)
+        {
+            return;
+        }
+
+        if (_activeThreadId == thread.Id && _history.Count > 0)
+        {
+            return;
+        }
+
+        PersistCurrentThread();
+
+        _activeThreadId = thread.Id;
         _history.Clear();
         _chatStack.Controls.Clear();
         string? prevUser = null;
+
         foreach (var turn in thread.Turns)
         {
             _history.Add(turn);
@@ -867,7 +945,72 @@ public sealed class AiAssistantView : XtraUserControl
                 AddChatCard(isUser: false, text: turn.Content, badge: "Kayıtlı sohbet", promptForRegenerate: prevUser);
             }
         }
+
         _lastUserPrompt = prevUser;
+        RebuildRecentChatsList();
+
+        if (_chatStack.Controls.Count > 0)
+        {
+            _chatScrollPanel.ScrollControlIntoView(_chatStack.Controls[^1]);
+        }
+    }
+
+    private void DeleteThread(SavedChatThread thread)
+    {
+        if (_isChatBusy)
+        {
+            return;
+        }
+
+        _recentThreads.RemoveAll(t => t.Id == thread.Id);
+        if (_session.IsAuthenticated && _session.CurrentUserId.HasValue)
+        {
+            ChatHistoryStore.Save(_session.CurrentUserId.Value, _recentThreads);
+        }
+
+        if (_activeThreadId == thread.Id)
+        {
+            _activeThreadId = Guid.NewGuid();
+            _history.Clear();
+            _lastUserPrompt = null;
+            _chatStack.Controls.Clear();
+            AddWelcomeBubble();
+        }
+
+        RebuildRecentChatsList();
+    }
+
+    private void ClearAllThreads()
+    {
+        if (_isChatBusy || _recentThreads.Count == 0)
+        {
+            return;
+        }
+
+        var confirm = XtraMessageBox.Show(
+            FindForm(),
+            "Tüm kayıtlı sohbet geçmişini silmek istediğinize emin misiniz?",
+            "Sohbet Geçmişini Temizle",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+
+        if (confirm != DialogResult.Yes)
+        {
+            return;
+        }
+
+        _recentThreads.Clear();
+        if (_session.IsAuthenticated && _session.CurrentUserId.HasValue)
+        {
+            ChatHistoryStore.Save(_session.CurrentUserId.Value, _recentThreads);
+        }
+
+        _activeThreadId = Guid.NewGuid();
+        _history.Clear();
+        _lastUserPrompt = null;
+        _chatStack.Controls.Clear();
+        AddWelcomeBubble();
+        RebuildRecentChatsList();
     }
 
     private void AddWelcomeBubble()
@@ -915,6 +1058,8 @@ public sealed class AiAssistantView : XtraUserControl
 
             _history.Add(new AiChatTurn("user", question));
             _history.Add(new AiChatTurn("model", response.Reply));
+            PersistCurrentThread();
+            RebuildRecentChatsList();
 
             string badge = response.DataMutated ? "Veritabanı güncellendi" : "Canlı bağlam aktif";
             AddChatCard(isUser: false, text: response.Reply, badge: badge, promptForRegenerate: question);
@@ -1314,8 +1459,6 @@ public sealed class AiAssistantView : XtraUserControl
         parent.Controls.Add(row);
         return (right, dot);
     }
-
-    private sealed record SavedChatThread(string Title, IReadOnlyList<AiChatTurn> Turns);
 
     private static string DayToTurkish(IsoDayOfWeek day) => day switch
     {
@@ -1748,6 +1891,150 @@ public sealed class AiAssistantView : XtraUserControl
                     }
                 }
             }
+        }
+    }
+
+    private sealed class RecentThreadRow : Control
+    {
+        private readonly SavedChatThread _thread;
+        private readonly bool _isActive;
+        private readonly Action _onSelect;
+        private readonly Action _onDelete;
+        private bool _hovered;
+        private bool _deleteHovered;
+        private Rectangle _deleteRect;
+
+        public RecentThreadRow(SavedChatThread thread, bool isActive, Action onSelect, Action onDelete)
+        {
+            _thread = thread;
+            _isActive = isActive;
+            _onSelect = onSelect;
+            _onDelete = onDelete;
+
+            SetStyle(
+                ControlStyles.UserPaint |
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw,
+                true);
+
+            Dock = DockStyle.Top;
+            Height = 46;
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hovered = false;
+            _deleteHovered = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool overDel = (_hovered || _isActive) && _deleteRect.Contains(e.Location);
+            if (overDel != _deleteHovered)
+            {
+                _deleteHovered = overDel;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                if ((_hovered || _isActive) && _deleteRect.Contains(e.Location))
+                {
+                    _onDelete();
+                    return;
+                }
+
+                _onSelect();
+            }
+
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var p = ThemePalette.Current;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(p.Surface);
+
+            Color fillColor = _isActive
+                ? p.PrimarySoft
+                : (_hovered ? p.SurfaceSubtle : p.Surface);
+            Color borderColor = _isActive
+                ? p.CalloutBorder
+                : (_hovered ? p.Border : p.Surface);
+
+            var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (var path = ModernCardPanel.CreateRoundedPath(rect, 7f))
+            using (var fill = new SolidBrush(fillColor))
+            using (var border = new Pen(borderColor, 1f))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(border, path);
+            }
+
+            int padLeft = 10;
+            bool showDelete = _hovered || _isActive;
+            _deleteRect = new Rectangle(Width - 30, (Height - 24) / 2, 24, 24);
+            int textRight = showDelete ? _deleteRect.X - 4 : Width - 10;
+            int textWidth = Math.Max(40, textRight - padLeft);
+
+            TextRenderer.DrawText(
+                g,
+                _thread.Title,
+                _isActive ? ThemeTypography.BodyStrong : ThemeTypography.Body,
+                new Rectangle(padLeft, 6, textWidth, 18),
+                _isActive ? p.Primary : (_hovered ? p.TextPrimary : p.TextSecondary),
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+
+            string timeText = FormatRelativeTime(_thread.UpdatedAt);
+            string meta = $"{_thread.Turns.Count} mesaj · {timeText}";
+            TextRenderer.DrawText(
+                g,
+                meta,
+                ThemeTypography.Caption,
+                new Rectangle(padLeft, 24, textWidth, 15),
+                p.TextMuted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+
+            if (showDelete)
+            {
+                Color trashColor = _deleteHovered ? p.CriticalFore : p.TextMuted;
+                var svg = SvgIcons.Get("trash", trashColor);
+                using var bmp = SvgBitmap.Create(svg).Render(new Size(14, 14), null);
+                g.DrawImage(bmp, _deleteRect.X + 5, _deleteRect.Y + 5, 14, 14);
+            }
+        }
+
+        private static string FormatRelativeTime(DateTime updatedAt)
+        {
+            var today = DateTime.Today;
+            if (updatedAt.Date == today)
+            {
+                return updatedAt.ToString("HH:mm");
+            }
+
+            if (updatedAt.Date == today.AddDays(-1))
+            {
+                return "Dün";
+            }
+
+            return updatedAt.ToString("dd MMM", new System.Globalization.CultureInfo("tr-TR"));
         }
     }
 }

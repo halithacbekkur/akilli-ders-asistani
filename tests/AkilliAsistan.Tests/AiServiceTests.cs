@@ -391,4 +391,45 @@ public class AiServiceTests
         Assert.Single(remaining);
         Assert.Equal("Kimya", remaining[0].Name);
     }
+
+    [Fact]
+    public void ChatHistoryStore_ShouldPersistLoadCapAndFormatTitle()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "AkilliAsistanTests_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var threads = Enumerable.Range(1, 18)
+                .Select(i => new SavedChatThread(
+                    Guid.NewGuid(),
+                    $"Sohbet {i}",
+                    new DateTime(2026, 12, 12, 10, i, 0),
+                    new List<AiChatTurn>
+                    {
+                        new("user", $"Soru {i}"),
+                        new("model", $"Yanıt {i}")
+                    }))
+                .ToList();
+
+            ChatHistoryStore.Save(42, threads, tempDir);
+            var loaded = ChatHistoryStore.Load(42, tempDir);
+
+            Assert.Equal(15, loaded.Count);
+            Assert.Equal("Sohbet 18", loaded[0].Title);
+            Assert.Equal("Sohbet 4", loaded[^1].Title);
+
+            string title = ChatHistoryStore.BuildTitleFromHistory(new[]
+            {
+                new AiChatTurn("user", "Bu dönem devamsızlık hakkım\nen kritik hangisinde?")
+            });
+            Assert.EndsWith("…", title);
+            Assert.DoesNotContain('\n', title);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
