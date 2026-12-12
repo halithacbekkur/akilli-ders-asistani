@@ -32,11 +32,15 @@ public sealed class AuthForm : XtraForm
     private readonly TextEdit _emailEdit;
     private readonly ButtonEdit _passwordEdit;
     private readonly EditorButton _eyeButton;
+    private readonly Panel _strengthPanel;
     private readonly LabelControl _passwordHintLabel;
     private readonly Panel _confirmPasswordGroup;
     private readonly TextEdit _confirmPasswordEdit;
+    private readonly LabelControl _confirmMismatchLabel;
     private readonly LabelControl _capsLockLabel;
     private readonly CheckEdit _rememberMeCheck;
+    private readonly Panel _kvkkRow;
+    private readonly CheckEdit _kvkkCheck;
 
     private readonly LabelControl _errorLabel;
     private readonly SimpleButton _submitButton;
@@ -45,6 +49,7 @@ public sealed class AuthForm : XtraForm
     private bool _isRegisterMode;
     private bool _passwordVisible;
     private bool _isBusy;
+    private int _passwordStrengthLevel;
 
     public AuthForm(IAuthService authService, IUserSession session)
     {
@@ -56,7 +61,7 @@ public sealed class AuthForm : XtraForm
         MaximizeBox = false;
         MinimizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(860, 585);
+        ClientSize = new Size(860, 640);
         _appIcon = DesignSystem.CreateAppIcon();
         Icon = _appIcon;
         DesignSystem.StyleForm(this);
@@ -175,18 +180,32 @@ public sealed class AuthForm : XtraForm
         _passwordEdit.ButtonClick += (_, _) => TogglePasswordVisibility();
         _passwordEdit.KeyDown += (_, _) => UpdateCapsLockWarning();
         _passwordEdit.Enter += (_, _) => UpdateCapsLockWarning();
+        _passwordEdit.EditValueChanged += (_, _) =>
+        {
+            UpdatePasswordStrength();
+            UpdateConfirmMismatch();
+        };
         DesignSystem.StyleInput(_passwordEdit);
 
         var passwordGroup = WrapField("Şifre", _passwordEdit);
-        passwordGroup.Height = 60;
+        passwordGroup.Height = 58;
         passwordGroup.Padding = new Padding(0, 0, 0, 2);
+
+        // 3 segmentli şifre güç çubuğu (sadece Kayıt Ol sekmesinde)
+        _strengthPanel = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 20,
+            BackColor = ThemePalette.Surface
+        };
+        _strengthPanel.Paint += StrengthPanel_Paint;
 
         _passwordHintLabel = new LabelControl
         {
             Dock = DockStyle.Top,
-            Text = "En az 8 karakter kullanın.",
+            Text = "En az 8 karakter; rakam ve büyük/küçük harf önerilir.",
             AutoSizeMode = LabelAutoSizeMode.None,
-            Height = 20
+            Height = 18
         };
         _passwordHintLabel.Appearance.Font = ThemeTypography.Caption;
         _passwordHintLabel.Appearance.ForeColor = ThemePalette.TextSecondary;
@@ -197,8 +216,25 @@ public sealed class AuthForm : XtraForm
         _confirmPasswordEdit.Properties.NullValuePrompt = "••••••••";
         _confirmPasswordEdit.Properties.NullValuePromptShowForEmptyValue = true;
         _confirmPasswordEdit.Properties.UseSystemPasswordChar = true;
+        _confirmPasswordEdit.EditValueChanged += (_, _) => UpdateConfirmMismatch();
+        _confirmPasswordEdit.Leave += (_, _) => UpdateConfirmMismatch();
         DesignSystem.StyleInput(_confirmPasswordEdit);
         _confirmPasswordGroup = WrapField("Şifre (Tekrar)", _confirmPasswordEdit);
+        _confirmPasswordGroup.Height = 60;
+        _confirmPasswordGroup.Padding = new Padding(0, 2, 0, 2);
+
+        _confirmMismatchLabel = new LabelControl
+        {
+            Dock = DockStyle.Top,
+            Text = "Şifreler eşleşmiyor.",
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Height = 18,
+            Visible = false
+        };
+        _confirmMismatchLabel.Appearance.Font = ThemeTypography.Caption;
+        _confirmMismatchLabel.Appearance.ForeColor = ThemePalette.CriticalFore;
+        _confirmMismatchLabel.Appearance.Options.UseFont = true;
+        _confirmMismatchLabel.Appearance.Options.UseForeColor = true;
 
         _capsLockLabel = new LabelControl
         {
@@ -216,9 +252,9 @@ public sealed class AuthForm : XtraForm
         var optionsRow = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 44,
+            Height = 32,
             BackColor = ThemePalette.Surface,
-            Padding = new Padding(0, 4, 0, 12)
+            Padding = new Padding(0, 4, 0, 4)
         };
 
         _rememberMeCheck = new CheckEdit
@@ -232,6 +268,52 @@ public sealed class AuthForm : XtraForm
         _rememberMeCheck.Properties.Appearance.Options.UseFont = true;
         _rememberMeCheck.Properties.Appearance.Options.UseForeColor = true;
         optionsRow.Controls.Add(_rememberMeCheck);
+
+        // KVKK ve Kullanım Koşulları onayı (sadece Kayıt Ol sekmesinde zorunlu)
+        _kvkkRow = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 34,
+            BackColor = ThemePalette.Surface,
+            Padding = new Padding(0, 2, 0, 4)
+        };
+
+        _kvkkCheck = new CheckEdit
+        {
+            Text = "Gizlilik ve Kullanım Koşulları'nı okudum, kabul ediyorum.",
+            Checked = false,
+            Dock = DockStyle.Fill
+        };
+        _kvkkCheck.Properties.Appearance.Font = ThemeTypography.Caption;
+        _kvkkCheck.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
+        _kvkkCheck.Properties.Appearance.Options.UseFont = true;
+        _kvkkCheck.Properties.Appearance.Options.UseForeColor = true;
+        _kvkkCheck.CheckedChanged += (_, _) => UpdateSubmitEnabledState();
+
+        var kvkkDetailLink = new LabelControl
+        {
+            Text = "Metni Gör",
+            Dock = DockStyle.Right,
+            AutoSizeMode = LabelAutoSizeMode.Horizontal,
+            Cursor = Cursors.Hand,
+            Padding = new Padding(6, 4, 0, 0)
+        };
+        kvkkDetailLink.Appearance.Font = ThemeTypography.Caption;
+        kvkkDetailLink.Appearance.ForeColor = ThemePalette.Primary;
+        kvkkDetailLink.Appearance.Options.UseFont = true;
+        kvkkDetailLink.Appearance.Options.UseForeColor = true;
+        kvkkDetailLink.Click += (_, _) => XtraMessageBox.Show(
+            this,
+            "Gizlilik ve Akademik Veri Aydınlatma Metni:\n\n" +
+            "• Ders programı, yoklama, sınav ve ödev verileriniz yalnızca kendi hesabınıza özel olarak saklanır.\n" +
+            "• Şifreniz düz metin olarak saklanmaz; BCrypt (maliyet 12) ile hashlenir ve TLS üzerinden iletilir.\n" +
+            "• 'Oturumumu hatırla' seçildiğinde oturum bilgisi yalnızca bu Windows kullanıcısına özel DPAPI ile şifrelenir.",
+            "Gizlilik ve Kullanım Koşulları",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
+
+        _kvkkRow.Controls.Add(_kvkkCheck);
+        _kvkkRow.Controls.Add(kvkkDetailLink);
 
         _errorLabel = new LabelControl
         {
@@ -256,10 +338,13 @@ public sealed class AuthForm : XtraForm
 
         // Dock.Top ters sırada eklenir
         fieldsPanel.Controls.Add(_errorLabel);
+        fieldsPanel.Controls.Add(_kvkkRow);
         fieldsPanel.Controls.Add(optionsRow);
         fieldsPanel.Controls.Add(_capsLockLabel);
+        fieldsPanel.Controls.Add(_confirmMismatchLabel);
         fieldsPanel.Controls.Add(_confirmPasswordGroup);
         fieldsPanel.Controls.Add(_passwordHintLabel);
+        fieldsPanel.Controls.Add(_strengthPanel);
         fieldsPanel.Controls.Add(passwordGroup);
         fieldsPanel.Controls.Add(emailGroup);
         fieldsPanel.Controls.Add(_fullNameGroup);
@@ -295,14 +380,115 @@ public sealed class AuthForm : XtraForm
         _capsLockLabel.Visible = Control.IsKeyLocked(Keys.CapsLock);
     }
 
+    private void UpdatePasswordStrength()
+    {
+        string pwd = _passwordEdit.Text ?? string.Empty;
+        if (pwd.Length == 0)
+        {
+            _passwordStrengthLevel = 0;
+        }
+        else if (pwd.Length < 8)
+        {
+            _passwordStrengthLevel = 1;
+        }
+        else
+        {
+            bool hasDigit = pwd.Any(char.IsDigit);
+            bool hasUpper = pwd.Any(char.IsUpper);
+            bool hasLower = pwd.Any(char.IsLower);
+            bool hasSymbol = pwd.Any(c => !char.IsLetterOrDigit(c));
+            int score = (hasDigit ? 1 : 0) + (hasUpper && hasLower ? 1 : 0) + (hasSymbol || pwd.Length >= 12 ? 1 : 0);
+            _passwordStrengthLevel = score >= 2 ? 3 : 2;
+        }
+
+        _strengthPanel.Invalidate();
+    }
+
+    private void UpdateConfirmMismatch()
+    {
+        if (!_isRegisterMode)
+        {
+            _confirmMismatchLabel.Visible = false;
+            return;
+        }
+
+        string p1 = _passwordEdit.Text ?? string.Empty;
+        string p2 = _confirmPasswordEdit.Text ?? string.Empty;
+        _confirmMismatchLabel.Visible = p1.Length > 0 && p2.Length > 0 && !string.Equals(p1, p2, StringComparison.Ordinal);
+        UpdateSubmitEnabledState();
+    }
+
+    private void UpdateSubmitEnabledState()
+    {
+        if (_isBusy)
+        {
+            _submitButton.Enabled = false;
+            return;
+        }
+
+        _submitButton.Enabled = !_isRegisterMode || (_kvkkCheck.Checked && !_confirmMismatchLabel.Visible);
+    }
+
+    private void StrengthPanel_Paint(object? sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var p = ThemePalette.Current;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(p.Surface);
+
+        int labelW = 64;
+        int totalBarW = Math.Max(60, _strengthPanel.Width - labelW - 8);
+        int gap = 6;
+        float segW = (totalBarW - gap * 2) / 3f;
+
+        Color activeColor = _passwordStrengthLevel switch
+        {
+            1 => p.CriticalFore,
+            2 => p.WarningFore,
+            3 => p.SafeFore,
+            _ => p.Border
+        };
+
+        for (int i = 0; i < 3; i++)
+        {
+            float sx = i * (segW + gap);
+            using var path = ModernCardPanel.CreateRoundedPath(new RectangleF(sx, 6, segW, 6), 3f);
+            using var brush = new SolidBrush(i < _passwordStrengthLevel ? activeColor : p.RingTrack);
+            g.FillPath(brush, path);
+        }
+
+        string label = _passwordStrengthLevel switch
+        {
+            1 => "Zayıf",
+            2 => "Orta",
+            3 => "Güçlü",
+            _ => ""
+        };
+        if (!string.IsNullOrEmpty(label))
+        {
+            TextRenderer.DrawText(
+                g,
+                label,
+                ThemeTypography.Caption,
+                new Rectangle(_strengthPanel.Width - labelW, 0, labelW, _strengthPanel.Height),
+                activeColor,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        }
+    }
+
     private void SetMode(bool registerMode)
     {
         _isRegisterMode = registerMode;
         _errorLabel.Visible = false;
 
         _fullNameGroup.Visible = registerMode;
-        _confirmPasswordGroup.Visible = registerMode;
+        _strengthPanel.Visible = registerMode;
         _passwordHintLabel.Visible = registerMode;
+        _confirmPasswordGroup.Visible = registerMode;
+        _kvkkRow.Visible = registerMode;
+        UpdateConfirmMismatch();
+        UpdatePasswordStrength();
+        UpdateSubmitEnabledState();
 
         _loginTabLabel.Appearance.Font = registerMode ? ThemeTypography.Body : ThemeTypography.BodyStrong;
         _loginTabLabel.Appearance.ForeColor = registerMode ? ThemePalette.TextSecondary : ThemePalette.Primary;
@@ -409,8 +595,8 @@ public sealed class AuthForm : XtraForm
             _isBusy = false;
             if (!IsDisposed)
             {
-                _submitButton.Enabled = true;
                 _submitButton.Text = prevText;
+                UpdateSubmitEnabledState();
             }
         }
     }

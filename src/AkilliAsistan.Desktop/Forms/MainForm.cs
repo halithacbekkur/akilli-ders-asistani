@@ -272,7 +272,7 @@ public sealed class MainForm : XtraForm
         _headerRightFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 430,
+            Width = 470,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = new Padding(0, 8, 0, 0)
@@ -354,7 +354,7 @@ public sealed class MainForm : XtraForm
 
         _dateChip = new Panel
         {
-            Width = 172,
+            Width = 212,
             Height = 34,
             Margin = new Padding(0, 0, 10, 0)
         };
