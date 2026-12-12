@@ -1921,7 +1921,7 @@ public sealed class AiAssistantView : XtraUserControl
                 true);
 
             Dock = DockStyle.Top;
-            Height = 46;
+            Height = 52;
             Cursor = Cursors.Hand;
         }
 
@@ -2000,9 +2000,9 @@ public sealed class AiAssistantView : XtraUserControl
                 g,
                 _thread.Title,
                 _isActive ? ThemeTypography.BodyStrong : ThemeTypography.Body,
-                new Rectangle(padLeft, 6, textWidth, 18),
+                new Rectangle(padLeft, 6, textWidth, 21),
                 _isActive ? p.Primary : (_hovered ? p.TextPrimary : p.TextSecondary),
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
             string timeText = FormatRelativeTime(_thread.UpdatedAt);
             string meta = $"{_thread.Turns.Count} mesaj · {timeText}";
@@ -2010,9 +2010,9 @@ public sealed class AiAssistantView : XtraUserControl
                 g,
                 meta,
                 ThemeTypography.Caption,
-                new Rectangle(padLeft, 24, textWidth, 15),
+                new Rectangle(padLeft, 27, textWidth, 19),
                 p.TextMuted,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
             if (showDelete)
             {
