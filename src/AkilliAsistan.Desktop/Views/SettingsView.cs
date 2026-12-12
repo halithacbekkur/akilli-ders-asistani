@@ -26,7 +26,8 @@ public sealed class SettingsView : XtraUserControl
 
     private readonly LabelControl _appTitle;
     private readonly LabelControl _themeInfo;
-    private readonly SimpleButton _toggleThemeBtn;
+    private readonly SimpleButton _darkThemeBtn;
+    private readonly SimpleButton _lightThemeBtn;
     private readonly SimpleButton _logoutBtn;
 
     public event EventHandler? SettingsUpdated;
@@ -129,13 +130,17 @@ public sealed class SettingsView : XtraUserControl
             Padding = new Padding(0, 10, 0, 0)
         };
 
-        _toggleThemeBtn = new SimpleButton { Text = "Tema Değiştir", Width = 140, Margin = new Padding(0, 0, 10, 0), AllowFocus = false };
-        _toggleThemeBtn.Click += (_, _) => ThemePalette.ToggleMode();
+        _darkThemeBtn = new SimpleButton { Text = "Nötr Antrasit (Koyu)", Width = 160, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
+        _darkThemeBtn.Click += (_, _) => ThemePalette.SetMode(AppThemeMode.Dark);
 
-        _logoutBtn = new SimpleButton { Text = "Oturumu Kapat", Width = 136, AllowFocus = false };
+        _lightThemeBtn = new SimpleButton { Text = "Sıcak Kağıt (Açık)", Width = 152, Margin = new Padding(0, 0, 12, 0), AllowFocus = false };
+        _lightThemeBtn.Click += (_, _) => ThemePalette.SetMode(AppThemeMode.Light);
+
+        _logoutBtn = new SimpleButton { Text = "Oturumu Kapat", Width = 132, AllowFocus = false };
         _logoutBtn.Click += (_, _) => LogoutRequested?.Invoke(this, EventArgs.Empty);
 
-        btnPanel.Controls.Add(_toggleThemeBtn);
+        btnPanel.Controls.Add(_darkThemeBtn);
+        btnPanel.Controls.Add(_lightThemeBtn);
         btnPanel.Controls.Add(_logoutBtn);
 
         appBody.Controls.Add(btnPanel);
@@ -168,7 +173,7 @@ public sealed class SettingsView : XtraUserControl
         _accountTitle.Parent!.BackColor = p.Surface;
         _reminderSpin.Parent!.BackColor = p.Surface;
         _appTitle.Parent!.BackColor = p.Surface;
-        _toggleThemeBtn.Parent!.BackColor = p.Surface;
+        _darkThemeBtn.Parent!.BackColor = p.Surface;
 
         _accountTitle.Appearance.ForeColor = p.TextPrimary;
         _appTitle.Appearance.ForeColor = p.TextPrimary;
@@ -180,12 +185,25 @@ public sealed class SettingsView : XtraUserControl
 
         DesignSystem.StyleInput(_reminderSpin);
         DesignSystem.StylePrimaryButton(_saveReminderBtn);
-        DesignSystem.StyleSecondaryButton(_toggleThemeBtn);
-        _toggleThemeBtn.Text = ThemePalette.CurrentMode == AppThemeMode.Dark ? "Açık Temaya Geç" : "Koyu Temaya Geç";
+
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        StyleThemeOptionButton(_darkThemeBtn, isSelected: isDark, p);
+        StyleThemeOptionButton(_lightThemeBtn, isSelected: !isDark, p);
 
         DesignSystem.StyleSecondaryButton(_logoutBtn);
         _logoutBtn.Appearance.ForeColor = p.CriticalFore;
         _logoutBtn.Appearance.Options.UseForeColor = true;
+    }
+
+    private static void StyleThemeOptionButton(SimpleButton btn, bool isSelected, ThemePaletteColors p)
+    {
+        DesignSystem.StyleSecondaryButton(btn);
+        btn.Appearance.BackColor = isSelected ? p.PrimarySoft : p.Surface;
+        btn.Appearance.ForeColor = isSelected ? p.Primary : p.TextSecondary;
+        btn.Appearance.Font = isSelected ? ThemeTypography.BodyStrong : ThemeTypography.Body;
+        btn.Appearance.Options.UseBackColor = true;
+        btn.Appearance.Options.UseForeColor = true;
+        btn.Appearance.Options.UseFont = true;
     }
 
     public async Task RefreshDataAsync()

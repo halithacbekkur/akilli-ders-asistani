@@ -179,7 +179,9 @@ public static class DesignSystem
     {
         var p = ThemePalette.Current;
         accordion.LookAndFeel.UseDefaultLookAndFeel = false;
-        accordion.LookAndFeel.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Darkness);
+        accordion.LookAndFeel.SetSkinStyle(
+            SkinStyle.WXI,
+            ThemePalette.CurrentMode == AppThemeMode.Dark ? SkinSvgPalette.WXI.Darkness : SkinSvgPalette.WXI.Default);
         accordion.Width = ThemeSpacing.SidebarWidth;
         accordion.ViewType = AccordionControlViewType.Standard;
         accordion.AllowItemSelection = true;
@@ -198,7 +200,7 @@ public static class DesignSystem
         accordion.Appearance.Item.Normal.TextOptions.WordWrap = WordWrap.NoWrap;
 
         accordion.Appearance.Item.Hovered.BackColor = p.SidebarHover;
-        accordion.Appearance.Item.Hovered.ForeColor = Color.White;
+        accordion.Appearance.Item.Hovered.ForeColor = p.TextPrimary;
         accordion.Appearance.Item.Hovered.Options.UseBackColor = true;
         accordion.Appearance.Item.Hovered.Options.UseForeColor = true;
         accordion.Appearance.Item.Hovered.TextOptions.WordWrap = WordWrap.NoWrap;

@@ -1,3 +1,4 @@
+using System.Drawing.Drawing2D;
 using AkilliAsistan.Core.Enums;
 using AkilliAsistan.Core.Exceptions;
 using AkilliAsistan.Core.Interfaces;
@@ -6,6 +7,7 @@ using AkilliAsistan.Desktop.Forms;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Services.DTOs;
 using AkilliAsistan.Services.Interfaces;
+using DevExpress.Utils.Svg;
 using DevExpress.XtraEditors;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Base;
@@ -23,6 +25,12 @@ public sealed class AttendanceView : XtraUserControl
     private readonly ICourseService? _courseService;
 
     private readonly TableLayoutPanel _root;
+    private readonly TableLayoutPanel _kpiStrip;
+    private readonly AttendanceKpiCard _totalCoursesKpi;
+    private readonly AttendanceKpiCard _exceededKpi;
+    private readonly AttendanceKpiCard _warningKpi;
+    private readonly AttendanceKpiCard _safeKpi;
+
     private readonly Panel _pendingHeader;
     private readonly LabelControl _pendingTitleLabel;
     private readonly SimpleButton _markAttendedBtn;
@@ -63,13 +71,39 @@ public sealed class AttendanceView : XtraUserControl
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 2,
+            RowCount = 3,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86f));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 42f));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 58f));
+
+        // 0) Üst 4'lü Devamsızlık Özet Şeridi
+        _kpiStrip = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 4,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, ThemeSpacing.ItemGap),
+            Padding = Padding.Empty
+        };
+        for (int i = 0; i < 4; i++)
+        {
+            _kpiStrip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+        }
+        _kpiStrip.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+        _totalCoursesKpi = new AttendanceKpiCard("Takip Edilen Ders", "courses") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
+        _exceededKpi = new AttendanceKpiCard("Sınır Aşılan / Son Sınır", "bell") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
+        _warningKpi = new AttendanceKpiCard("Dikkat Gerektiren", "clock") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
+        _safeKpi = new AttendanceKpiCard("Güvenli Ders", "attendance") { Dock = DockStyle.Fill, Margin = Padding.Empty };
+
+        _kpiStrip.Controls.Add(_totalCoursesKpi, 0, 0);
+        _kpiStrip.Controls.Add(_exceededKpi, 1, 0);
+        _kpiStrip.Controls.Add(_warningKpi, 2, 0);
+        _kpiStrip.Controls.Add(_safeKpi, 3, 0);
 
         // 1) Üst Kart: Girilmemiş Yoklamalar
         var pendingCard = new ModernCardPanel
@@ -203,8 +237,9 @@ public sealed class AttendanceView : XtraUserControl
         historyCard.Controls.Add(_historyGrid);
         historyCard.Controls.Add(_historyHeader);
 
-        _root.Controls.Add(pendingCard, 0, 0);
-        _root.Controls.Add(historyCard, 0, 1);
+        _root.Controls.Add(_kpiStrip, 0, 0);
+        _root.Controls.Add(pendingCard, 0, 1);
+        _root.Controls.Add(historyCard, 0, 2);
         Controls.Add(_root);
 
         ApplyTheme();
@@ -227,6 +262,12 @@ public sealed class AttendanceView : XtraUserControl
         var p = ThemePalette.Current;
         BackColor = p.PageBackground;
         _root.BackColor = p.PageBackground;
+        _kpiStrip.BackColor = p.PageBackground;
+
+        _totalCoursesKpi.SetThemeColors(p.TextPrimary, p.Primary);
+        _exceededKpi.SetThemeColors(p.CriticalFore, p.CriticalFore);
+        _warningKpi.SetThemeColors(p.WarningFore, p.WarningFore);
+        _safeKpi.SetThemeColors(p.Primary, p.Primary);
 
         _pendingHeader.BackColor = p.Surface;
         _pendingTitleLabel.Appearance.ForeColor = p.TextPrimary;
@@ -268,6 +309,11 @@ public sealed class AttendanceView : XtraUserControl
 
         int userId = _session.CurrentUserId!.Value;
         _courses = await _courseService.GetAllForUserAsync(userId);
+
+        _totalCoursesKpi.SetValue(_courses.Count);
+        _exceededKpi.SetValue(_courses.Count(c => c.Stats.RiskLevel is AbsenceRiskLevel.Critical or AbsenceRiskLevel.Exceeded));
+        _warningKpi.SetValue(_courses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Warning));
+        _safeKpi.SetValue(_courses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Safe));
 
         _suppressFilterEvent = true;
         int prevIndex = _courseFilterCombo.SelectedIndex;
@@ -511,4 +557,73 @@ public sealed class AttendanceView : XtraUserControl
         string Note,
         AttendanceStatus Status,
         AttendanceRecordDto Source);
+
+    private sealed class AttendanceKpiCard : Control
+    {
+        private readonly string _title;
+        private readonly string _iconKey;
+        private int _value;
+        private Color _valueColor;
+        private Color _iconColor;
+
+        public AttendanceKpiCard(string title, string iconKey)
+        {
+            _title = title;
+            _iconKey = iconKey;
+            SetStyle(
+                ControlStyles.UserPaint |
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw,
+                true);
+        }
+
+        public void SetValue(int value)
+        {
+            _value = value;
+            Invalidate();
+        }
+
+        public void SetThemeColors(Color valueColor, Color iconColor)
+        {
+            _valueColor = valueColor;
+            _iconColor = iconColor;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var p = ThemePalette.Current;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(p.PageBackground);
+
+            var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using var path = ModernCardPanel.CreateRoundedPath(rect, ThemeSpacing.CardCornerRadius);
+            using var fill = new SolidBrush(p.Surface);
+            using var border = new Pen(p.Border, 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(border, path);
+
+            TextRenderer.DrawText(
+                g,
+                _title,
+                ThemeTypography.Caption,
+                new Rectangle(16, 12, Math.Max(40, Width - 56), 18),
+                p.TextSecondary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            TextRenderer.DrawText(
+                g,
+                _value.ToString(),
+                ThemeTypography.KpiValue,
+                new Rectangle(16, 30, Math.Max(40, Width - 56), 36),
+                _valueColor == Color.Empty ? p.TextPrimary : _valueColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+
+            var svg = SvgIcons.Get(_iconKey, _iconColor == Color.Empty ? p.Primary : _iconColor);
+            using var bmp = SvgBitmap.Create(svg).Render(new Size(20, 20), null);
+            g.DrawImage(bmp, Width - 36, (Height - 20) / 2, 20, 20);
+        }
+    }
 }

@@ -131,6 +131,8 @@ public sealed class AssignmentsView : XtraUserControl
         DesignSystem.StyleGrid(_grid, _view, highlightFocusedRow: true);
     }
 
+    public void SetEmbeddedMode() => Padding = Padding.Empty;
+
     public async Task RefreshDataAsync()
     {
         if (!_session.IsAuthenticated || _assignmentService is null)

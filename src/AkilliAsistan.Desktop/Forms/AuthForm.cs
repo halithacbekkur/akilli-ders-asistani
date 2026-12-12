@@ -584,16 +584,6 @@ public sealed class AuthForm : XtraForm
             return;
         }
 
-        if (ThemePalette.CurrentMode == AppThemeMode.Dark)
-        {
-            using var bgGrad = new LinearGradientBrush(
-                _canvasPanel.ClientRectangle,
-                ColorTranslator.FromHtml("#071113"),
-                ColorTranslator.FromHtml("#0B2024"),
-                135f);
-            g.FillRectangle(bgGrad, _canvasPanel.ClientRectangle);
-        }
-
         var rect = new RectangleF(
             _cardShell.Left - 1f,
             _cardShell.Top - 1f,
@@ -615,12 +605,11 @@ public sealed class AuthForm : XtraForm
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
-        Color baseColor = isDark ? Color.White : ColorTranslator.FromHtml("#0B3B3C");
-        var capSvg = SvgIcons.Get("grad-cap", baseColor);
+        var p = ThemePalette.Current;
+        var capSvg = SvgIcons.Get("grad-cap", p.TextPrimary);
         using var bmp = SvgBitmap.Create(capSvg).Render(new Size(136, 136), null);
         using var attrs = new ImageAttributes();
-        attrs.SetColorMatrix(new ColorMatrix { Matrix33 = isDark ? 0.055f : 0.045f });
+        attrs.SetColorMatrix(new ColorMatrix { Matrix33 = 0.04f });
         var destRect = new Rectangle(_rightPanel.ClientSize.Width - 118, 28, 136, 136);
         g.DrawImage(bmp, destRect, 0, 0, bmp.Width, bmp.Height, GraphicsUnit.Pixel, attrs);
     }
@@ -952,14 +941,7 @@ public sealed class AuthForm : XtraForm
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var p = ThemePalette.Current;
 
-        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
-        Color gradTop = isDark ? ColorTranslator.FromHtml("#092226") : ColorTranslator.FromHtml("#0B3B3C");
-        Color gradBottom = isDark ? ColorTranslator.FromHtml("#061619") : ColorTranslator.FromHtml("#08292A");
-
-        using (var bgBrush = new LinearGradientBrush(panel.ClientRectangle, gradTop, gradBottom, 160f))
-        {
-            g.FillRectangle(bgBrush, panel.ClientRectangle);
-        }
+        g.Clear(p.SidebarBackground);
 
         using (var rightBorder = new Pen(p.Border, 1f))
         {
@@ -970,8 +952,9 @@ public sealed class AuthForm : XtraForm
         int contentW = panel.Width - padX * 2;
         int blockTop = Math.Max(40, (panel.Height - 400) / 2);
 
-        // Ortalanmış beyaz kep ikonu
-        var capSvg = SvgIcons.Get("grad-cap", Color.White);
+        // Ortalanmış kep ikonu
+        var capColor = ThemePalette.CurrentMode == AppThemeMode.Dark ? p.TextPrimary : p.Primary;
+        var capSvg = SvgIcons.Get("grad-cap", capColor);
         using (var bmp = SvgBitmap.Create(capSvg).Render(new Size(42, 42), null))
         {
             g.DrawImage(bmp, (panel.Width - 42) / 2, blockTop, 42, 42);
@@ -983,7 +966,7 @@ public sealed class AuthForm : XtraForm
             "Akıllı Asistan",
             ThemeTypography.KpiValue,
             new Rectangle(padX, blockTop + 54, contentW, 38),
-            Color.White,
+            p.TextPrimary,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
         TextRenderer.DrawText(
@@ -991,7 +974,7 @@ public sealed class AuthForm : XtraForm
             "Ders ve Devamsızlık Takip Sistemi",
             ThemeTypography.Caption,
             new Rectangle(padX, blockTop + 92, contentW, 20),
-            p.SidebarText,
+            p.TextSecondary,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
         // Kısa açıklama paragrafı
@@ -1000,7 +983,7 @@ public sealed class AuthForm : XtraForm
             "Akademik hayatınızı daha planlı ve verimli yönetin.",
             ThemeTypography.Body,
             new Rectangle(padX, blockTop + 136, contentW, 42),
-            p.SidebarText,
+            p.TextSecondary,
             TextFormatFlags.Left | TextFormatFlags.WordBreak);
 
         // Minimalist ince çizgili 4 özellik satırı
@@ -1013,10 +996,9 @@ public sealed class AuthForm : XtraForm
         };
 
         int fy = blockTop + 196;
-        Color iconColor = ColorTranslator.FromHtml("#5EEAD4");
         foreach (var (iconName, featureText) in features)
         {
-            var fSvg = SvgIcons.Get(iconName, iconColor);
+            var fSvg = SvgIcons.Get(iconName, p.Primary);
             using (var fBmp = SvgBitmap.Create(fSvg).Render(new Size(18, 18), null))
             {
                 g.DrawImage(fBmp, padX, fy + 6, 18, 18);
@@ -1027,7 +1009,7 @@ public sealed class AuthForm : XtraForm
                 featureText,
                 ThemeTypography.Body,
                 new Rectangle(padX + 28, fy, contentW - 28, 30),
-                p.SidebarText,
+                p.TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
             fy += 36;

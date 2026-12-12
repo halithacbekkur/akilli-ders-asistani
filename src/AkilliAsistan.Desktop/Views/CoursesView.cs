@@ -23,6 +23,11 @@ public sealed class CoursesView : XtraUserControl
 
     private readonly Panel _toolbarPanel;
     private readonly TextEdit _searchEdit;
+    private readonly FlowLayoutPanel _filterButtonsPanel;
+    private readonly SimpleButton _filterAllBtn;
+    private readonly SimpleButton _filterSafeBtn;
+    private readonly SimpleButton _filterWarningBtn;
+    private readonly SimpleButton _filterCriticalBtn;
     private readonly SimpleButton _addButton;
     private readonly SimpleButton _editButton;
     private readonly SimpleButton _deleteButton;
@@ -31,6 +36,7 @@ public sealed class CoursesView : XtraUserControl
     private readonly GridView _gridView;
 
     private IReadOnlyList<CourseSummaryDto> _allCourses = Array.Empty<CourseSummaryDto>();
+    private string _activeRiskFilter = "all";
 
     public event EventHandler? CoursesChanged;
 
@@ -53,31 +59,50 @@ public sealed class CoursesView : XtraUserControl
         _searchEdit = new TextEdit
         {
             Dock = DockStyle.Left,
-            Width = 300
+            Width = 175
         };
-        _searchEdit.Properties.NullValuePrompt = "Ders adı, kodu veya öğretim elemanı ara...";
+        _searchEdit.Properties.NullValuePrompt = "Ders veya kod ara...";
         _searchEdit.Properties.NullValuePromptShowForEmptyValue = true;
         _searchEdit.EditValueChanged += (_, _) => ApplyFilter();
+
+        _filterButtonsPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Left,
+            Width = 362,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Padding = new Padding(8, 0, 0, 0)
+        };
+
+        _filterAllBtn = CreateFilterButton("Tümü (0)", "all", 78);
+        _filterSafeBtn = CreateFilterButton("Güvenli (0)", "safe", 88);
+        _filterWarningBtn = CreateFilterButton("Dikkat (0)", "warning", 82);
+        _filterCriticalBtn = CreateFilterButton("Sınır Aşıldı (0)", "critical", 102);
+
+        _filterButtonsPanel.Controls.Add(_filterAllBtn);
+        _filterButtonsPanel.Controls.Add(_filterSafeBtn);
+        _filterButtonsPanel.Controls.Add(_filterWarningBtn);
+        _filterButtonsPanel.Controls.Add(_filterCriticalBtn);
 
         var actionsFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 340,
+            Width = 294,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = Padding.Empty
         };
 
-        _addButton = new SimpleButton { Text = "Yeni Ders", Width = 114, AllowFocus = false };
+        _addButton = new SimpleButton { Text = "Yeni Ders", Width = 108, AllowFocus = false };
         _addButton.ImageOptions.SvgImageSize = new Size(14, 14);
         _addButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
         _addButton.ImageOptions.ImageToTextIndent = 6;
         _addButton.Click += async (_, _) => await AddCourseAsync();
 
-        _editButton = new SimpleButton { Text = "Düzenle", Width = 92, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
+        _editButton = new SimpleButton { Text = "Düzenle", Width = 86, Margin = new Padding(0, 0, 6, 0), AllowFocus = false };
         _editButton.Click += async (_, _) => await EditSelectedCourseAsync();
 
-        _deleteButton = new SimpleButton { Text = "Sil", Width = 78, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
+        _deleteButton = new SimpleButton { Text = "Sil", Width = 72, Margin = new Padding(0, 0, 6, 0), AllowFocus = false };
         _deleteButton.Click += async (_, _) => await DeleteSelectedCourseAsync();
 
         actionsFlow.Controls.Add(_addButton);
@@ -85,6 +110,7 @@ public sealed class CoursesView : XtraUserControl
         actionsFlow.Controls.Add(_deleteButton);
 
         _toolbarPanel.Controls.Add(actionsFlow);
+        _toolbarPanel.Controls.Add(_filterButtonsPanel);
         _toolbarPanel.Controls.Add(_searchEdit);
 
         // Ana tablo kartı
@@ -159,7 +185,44 @@ public sealed class CoursesView : XtraUserControl
         _addButton.ImageOptions.SvgImage = SvgIcons.Get("plus", p.PrimaryTextOnAccent);
         DesignSystem.StyleSecondaryButton(_editButton);
         DesignSystem.StyleSecondaryButton(_deleteButton);
+        StyleFilterButtons();
         DesignSystem.StyleGrid(_grid, _gridView, highlightFocusedRow: true);
+    }
+
+    private SimpleButton CreateFilterButton(string text, string filterKey, int width)
+    {
+        var btn = new SimpleButton
+        {
+            Text = text,
+            Tag = filterKey,
+            Width = width,
+            Margin = new Padding(0, 0, 4, 0),
+            AllowFocus = false
+        };
+        btn.Click += (_, _) =>
+        {
+            _activeRiskFilter = filterKey;
+            StyleFilterButtons();
+            ApplyFilter();
+        };
+        return btn;
+    }
+
+    private void StyleFilterButtons()
+    {
+        var p = ThemePalette.Current;
+        SimpleButton[] buttons = { _filterAllBtn, _filterSafeBtn, _filterWarningBtn, _filterCriticalBtn };
+        foreach (var btn in buttons)
+        {
+            DesignSystem.StyleSecondaryButton(btn);
+            bool active = string.Equals(btn.Tag as string, _activeRiskFilter, StringComparison.Ordinal);
+            btn.Appearance.BackColor = active ? p.PrimarySoft : p.Surface;
+            btn.Appearance.ForeColor = active ? p.Primary : p.TextSecondary;
+            btn.Appearance.Font = active ? ThemeTypography.BodyStrong : ThemeTypography.Body;
+            btn.Appearance.Options.UseBackColor = true;
+            btn.Appearance.Options.UseForeColor = true;
+            btn.Appearance.Options.UseFont = true;
+        }
     }
 
     public async Task RefreshDataAsync()
@@ -167,18 +230,41 @@ public sealed class CoursesView : XtraUserControl
         if (!_session.IsAuthenticated || _courseService is null)
         {
             _allCourses = Array.Empty<CourseSummaryDto>();
+            UpdateFilterCounts();
             ApplyFilter();
             return;
         }
 
         _allCourses = await _courseService.GetAllForUserAsync(_session.CurrentUserId!.Value);
+        UpdateFilterCounts();
         ApplyFilter();
+    }
+
+    private void UpdateFilterCounts()
+    {
+        int total = _allCourses.Count;
+        int safe = _allCourses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Safe);
+        int warning = _allCourses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Warning);
+        int criticalOrExceeded = _allCourses.Count(c => c.Stats.RiskLevel is AbsenceRiskLevel.Critical or AbsenceRiskLevel.Exceeded);
+
+        _filterAllBtn.Text = $"Tümü ({total})";
+        _filterSafeBtn.Text = $"Güvenli ({safe})";
+        _filterWarningBtn.Text = $"Dikkat ({warning})";
+        _filterCriticalBtn.Text = $"Sınır Aşıldı ({criticalOrExceeded})";
     }
 
     private void ApplyFilter()
     {
         string term = _searchEdit.Text?.Trim() ?? string.Empty;
         IEnumerable<CourseSummaryDto> filtered = _allCourses;
+
+        filtered = _activeRiskFilter switch
+        {
+            "safe" => filtered.Where(c => c.Stats.RiskLevel == AbsenceRiskLevel.Safe),
+            "warning" => filtered.Where(c => c.Stats.RiskLevel == AbsenceRiskLevel.Warning),
+            "critical" => filtered.Where(c => c.Stats.RiskLevel is AbsenceRiskLevel.Critical or AbsenceRiskLevel.Exceeded),
+            _ => filtered
+        };
 
         if (!string.IsNullOrEmpty(term))
         {

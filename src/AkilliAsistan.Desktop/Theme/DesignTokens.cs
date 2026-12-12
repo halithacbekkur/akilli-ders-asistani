@@ -55,73 +55,73 @@ public sealed record ThemePaletteColors(
 public static class ThemePalette
 {
     public static readonly ThemePaletteColors Light = new(
-        PageBackground: ColorTranslator.FromHtml("#F3F6F6"),
+        PageBackground: ColorTranslator.FromHtml("#F7F7F5"),
         Surface: ColorTranslator.FromHtml("#FFFFFF"),
-        SurfaceSubtle: ColorTranslator.FromHtml("#F8FAFA"),
-        SurfaceHover: ColorTranslator.FromHtml("#EDF2F2"),
-        Border: ColorTranslator.FromHtml("#E2E8F0"),
-        SidebarBackground: ColorTranslator.FromHtml("#0B3B3C"),
-        SidebarHover: ColorTranslator.FromHtml("#124C4D"),
-        SidebarActiveBack: ColorTranslator.FromHtml("#FFFFFF"),
-        SidebarActiveFore: ColorTranslator.FromHtml("#0B3B3C"),
-        SidebarText: ColorTranslator.FromHtml("#D7ECEB"),
-        SidebarMuted: ColorTranslator.FromHtml("#82B3B4"),
+        SurfaceSubtle: ColorTranslator.FromHtml("#F1F1EE"),
+        SurfaceHover: ColorTranslator.FromHtml("#EAEAE6"),
+        Border: ColorTranslator.FromHtml("#E2E2DC"),
+        SidebarBackground: ColorTranslator.FromHtml("#F1F1EE"),
+        SidebarHover: ColorTranslator.FromHtml("#EAEAE6"),
+        SidebarActiveBack: ColorTranslator.FromHtml("#CCFBF1"),
+        SidebarActiveFore: ColorTranslator.FromHtml("#134E4A"),
+        SidebarText: ColorTranslator.FromHtml("#52525B"),
+        SidebarMuted: ColorTranslator.FromHtml("#52525B"),
         Primary: ColorTranslator.FromHtml("#0F766E"),
         PrimaryHover: ColorTranslator.FromHtml("#115E59"),
-        PrimarySoft: ColorTranslator.FromHtml("#E6F5F3"),
+        PrimarySoft: ColorTranslator.FromHtml("#CCFBF1"),
         PrimaryTextOnAccent: ColorTranslator.FromHtml("#FFFFFF"),
-        TextPrimary: ColorTranslator.FromHtml("#0F172A"),
-        TextSecondary: ColorTranslator.FromHtml("#64748B"),
-        TextMuted: ColorTranslator.FromHtml("#94A3B8"),
-        CalloutBack: ColorTranslator.FromHtml("#E6F5F3"),
-        CalloutBorder: ColorTranslator.FromHtml("#B9E5DF"),
-        CalloutFore: ColorTranslator.FromHtml("#0B3B3C"),
-        SafeBack: ColorTranslator.FromHtml("#E6F6EC"),
-        SafeFore: ColorTranslator.FromHtml("#15803D"),
+        TextPrimary: ColorTranslator.FromHtml("#18181B"),
+        TextSecondary: ColorTranslator.FromHtml("#52525B"),
+        TextMuted: ColorTranslator.FromHtml("#71717A"),
+        CalloutBack: ColorTranslator.FromHtml("#CCFBF1"),
+        CalloutBorder: ColorTranslator.FromHtml("#99F6E4"),
+        CalloutFore: ColorTranslator.FromHtml("#134E4A"),
+        SafeBack: ColorTranslator.FromHtml("#D1FAE5"),
+        SafeFore: ColorTranslator.FromHtml("#065F46"),
         WarningBack: ColorTranslator.FromHtml("#FEF3C7"),
-        WarningFore: ColorTranslator.FromHtml("#B45309"),
+        WarningFore: ColorTranslator.FromHtml("#92400E"),
         CriticalBack: ColorTranslator.FromHtml("#FEE2E2"),
-        CriticalFore: ColorTranslator.FromHtml("#B91C1C"),
+        CriticalFore: ColorTranslator.FromHtml("#991B1B"),
         ExceededBack: ColorTranslator.FromHtml("#FECACA"),
         ExceededFore: ColorTranslator.FromHtml("#991B1B"),
         InfoBack: ColorTranslator.FromHtml("#E0F2FE"),
         InfoFore: ColorTranslator.FromHtml("#0369A1"),
-        RingTrack: ColorTranslator.FromHtml("#E2E8F0"),
+        RingTrack: ColorTranslator.FromHtml("#E2E2DC"),
         RingProgress: ColorTranslator.FromHtml("#0F766E"));
 
     public static readonly ThemePaletteColors Dark = new(
-        PageBackground: ColorTranslator.FromHtml("#081214"),
-        Surface: ColorTranslator.FromHtml("#101C1F"),
-        SurfaceSubtle: ColorTranslator.FromHtml("#152529"),
-        SurfaceHover: ColorTranslator.FromHtml("#1A2D32"),
-        Border: ColorTranslator.FromHtml("#1E3237"),
-        SidebarBackground: ColorTranslator.FromHtml("#07191B"),
-        SidebarHover: ColorTranslator.FromHtml("#0E2B2E"),
-        SidebarActiveBack: ColorTranslator.FromHtml("#114B4B"),
-        SidebarActiveFore: ColorTranslator.FromHtml("#E6FFFA"),
-        SidebarText: ColorTranslator.FromHtml("#D6E4E5"),
-        SidebarMuted: ColorTranslator.FromHtml("#94B4B6"),
+        PageBackground: ColorTranslator.FromHtml("#0C0D0E"),
+        Surface: ColorTranslator.FromHtml("#181A1D"),
+        SurfaceSubtle: ColorTranslator.FromHtml("#141618"),
+        SurfaceHover: ColorTranslator.FromHtml("#1F2226"),
+        Border: ColorTranslator.FromHtml("#26292E"),
+        SidebarBackground: ColorTranslator.FromHtml("#121315"),
+        SidebarHover: ColorTranslator.FromHtml("#181A1D"),
+        SidebarActiveBack: ColorTranslator.FromHtml("#132826"),
+        SidebarActiveFore: ColorTranslator.FromHtml("#EDEDEF"),
+        SidebarText: ColorTranslator.FromHtml("#8A8F98"),
+        SidebarMuted: ColorTranslator.FromHtml("#8A8F98"),
         Primary: ColorTranslator.FromHtml("#14B8A6"),
-        PrimaryHover: ColorTranslator.FromHtml("#0D9488"),
-        PrimarySoft: ColorTranslator.FromHtml("#103235"),
-        PrimaryTextOnAccent: ColorTranslator.FromHtml("#042F2E"),
-        TextPrimary: ColorTranslator.FromHtml("#F1F5F9"),
-        TextSecondary: ColorTranslator.FromHtml("#A8B8C8"),
-        TextMuted: ColorTranslator.FromHtml("#8FA3B3"),
-        CalloutBack: ColorTranslator.FromHtml("#0E2B2B"),
-        CalloutBorder: ColorTranslator.FromHtml("#154B4A"),
-        CalloutFore: ColorTranslator.FromHtml("#5EEAD4"),
-        SafeBack: ColorTranslator.FromHtml("#0F2E22"),
-        SafeFore: ColorTranslator.FromHtml("#34D399"),
-        WarningBack: ColorTranslator.FromHtml("#33220B"),
-        WarningFore: ColorTranslator.FromHtml("#FBBF24"),
-        CriticalBack: ColorTranslator.FromHtml("#351418"),
-        CriticalFore: ColorTranslator.FromHtml("#F87171"),
-        ExceededBack: ColorTranslator.FromHtml("#45151B"),
+        PrimaryHover: ColorTranslator.FromHtml("#2DD4BF"),
+        PrimarySoft: ColorTranslator.FromHtml("#132826"),
+        PrimaryTextOnAccent: ColorTranslator.FromHtml("#041E1C"),
+        TextPrimary: ColorTranslator.FromHtml("#EDEDEF"),
+        TextSecondary: ColorTranslator.FromHtml("#8A8F98"),
+        TextMuted: ColorTranslator.FromHtml("#6B707A"),
+        CalloutBack: ColorTranslator.FromHtml("#132826"),
+        CalloutBorder: ColorTranslator.FromHtml("#1D4A45"),
+        CalloutFore: ColorTranslator.FromHtml("#99F6E4"),
+        SafeBack: ColorTranslator.FromHtml("#0E2922"),
+        SafeFore: ColorTranslator.FromHtml("#6EE7B7"),
+        WarningBack: ColorTranslator.FromHtml("#291F0D"),
+        WarningFore: ColorTranslator.FromHtml("#FCD34D"),
+        CriticalBack: ColorTranslator.FromHtml("#2E1618"),
+        CriticalFore: ColorTranslator.FromHtml("#FCA5A5"),
+        ExceededBack: ColorTranslator.FromHtml("#3B181B"),
         ExceededFore: ColorTranslator.FromHtml("#FCA5A5"),
-        InfoBack: ColorTranslator.FromHtml("#0F2537"),
-        InfoFore: ColorTranslator.FromHtml("#60A5FA"),
-        RingTrack: ColorTranslator.FromHtml("#1E3237"),
+        InfoBack: ColorTranslator.FromHtml("#102433"),
+        InfoFore: ColorTranslator.FromHtml("#7DD3FC"),
+        RingTrack: ColorTranslator.FromHtml("#26292E"),
         RingProgress: ColorTranslator.FromHtml("#14B8A6"));
 
     private static readonly string ThemePrefPath = Path.Combine(
@@ -235,6 +235,30 @@ public static class ThemePalette
 
     public static void ToggleMode()
         => SetMode(CurrentMode == AppThemeMode.Light ? AppThemeMode.Dark : AppThemeMode.Light);
+
+    private static readonly Color[] DarkCourseAccents =
+    {
+        ColorTranslator.FromHtml("#5EEAD4"),
+        ColorTranslator.FromHtml("#7DD3FC"),
+        ColorTranslator.FromHtml("#FCD34D"),
+        ColorTranslator.FromHtml("#CBD5E1"),
+        ColorTranslator.FromHtml("#FDA4AF")
+    };
+
+    private static readonly Color[] LightCourseAccents =
+    {
+        ColorTranslator.FromHtml("#0F766E"),
+        ColorTranslator.FromHtml("#0284C7"),
+        ColorTranslator.FromHtml("#D97706"),
+        ColorTranslator.FromHtml("#475569"),
+        ColorTranslator.FromHtml("#E11D48")
+    };
+
+    public static Color GetCourseAccentColor(int courseId)
+    {
+        int index = Math.Abs(courseId) % DarkCourseAccents.Length;
+        return CurrentMode == AppThemeMode.Dark ? DarkCourseAccents[index] : LightCourseAccents[index];
+    }
 
     // Kısayol erişim özellikleri
     public static Color PageBackground => Current.PageBackground;

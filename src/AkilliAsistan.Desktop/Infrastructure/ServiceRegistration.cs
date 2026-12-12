@@ -54,6 +54,7 @@ public static class ServiceRegistration
         services.AddTransient<AttendanceView>();
         services.AddTransient<ExamsView>();
         services.AddTransient<AssignmentsView>();
+        services.AddTransient<ExamsAndAssignmentsView>();
         services.AddTransient<SettingsView>();
         services.AddTransient<MainForm>();
 

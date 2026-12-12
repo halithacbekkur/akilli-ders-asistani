@@ -121,6 +121,8 @@ public sealed class ExamsView : XtraUserControl
         DesignSystem.StyleGrid(_grid, _view, highlightFocusedRow: true);
     }
 
+    public void SetEmbeddedMode() => Padding = Padding.Empty;
+
     public async Task RefreshDataAsync()
     {
         if (!_session.IsAuthenticated || _examService is null)

@@ -25,8 +25,7 @@ public sealed class MainForm : XtraForm
     private readonly CoursesView _coursesView;
     private readonly ScheduleView _scheduleView;
     private readonly AttendanceView _attendanceView;
-    private readonly ExamsView _examsView;
-    private readonly AssignmentsView _assignmentsView;
+    private readonly ExamsAndAssignmentsView _examsAndAssignmentsView;
     private readonly SettingsView _settingsView;
     private readonly IUserSession _session;
     private readonly DesktopNotificationChannel _desktopChannel;
@@ -73,8 +72,7 @@ public sealed class MainForm : XtraForm
         CoursesView coursesView,
         ScheduleView scheduleView,
         AttendanceView attendanceView,
-        ExamsView examsView,
-        AssignmentsView assignmentsView,
+        ExamsAndAssignmentsView examsAndAssignmentsView,
         SettingsView settingsView,
         IUserSession session,
         DesktopNotificationChannel desktopChannel,
@@ -86,8 +84,7 @@ public sealed class MainForm : XtraForm
         _coursesView = coursesView;
         _scheduleView = scheduleView;
         _attendanceView = attendanceView;
-        _examsView = examsView;
-        _assignmentsView = assignmentsView;
+        _examsAndAssignmentsView = examsAndAssignmentsView;
         _settingsView = settingsView;
         _session = session;
         _desktopChannel = desktopChannel;
@@ -126,9 +123,24 @@ public sealed class MainForm : XtraForm
         {
             var p = ThemePalette.Current;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var svg = SvgIcons.Get("grad-cap", Color.White);
-            using var bmp = SvgBitmap.Create(svg).Render(new Size(26, 26), null);
-            e.Graphics.DrawImage(bmp, 2, (_brandIconBox.Height - 26) / 2, 26, 26);
+            if (ThemePalette.CurrentMode == AppThemeMode.Light)
+            {
+                using var tilePath = ModernCardPanel.CreateRoundedPath(new RectangleF(1, (_brandIconBox.Height - 32) / 2f, 32, 32), 7f);
+                using var tileFill = new SolidBrush(p.PrimarySoft);
+                using var tileBorder = new Pen(p.CalloutBorder, 1f);
+                e.Graphics.FillPath(tileFill, tilePath);
+                e.Graphics.DrawPath(tileBorder, tilePath);
+
+                var svg = SvgIcons.Get("grad-cap", p.Primary);
+                using var bmp = SvgBitmap.Create(svg).Render(new Size(20, 20), null);
+                e.Graphics.DrawImage(bmp, 7, (_brandIconBox.Height - 20) / 2, 20, 20);
+            }
+            else
+            {
+                var svg = SvgIcons.Get("grad-cap", p.TextPrimary);
+                using var bmp = SvgBitmap.Create(svg).Render(new Size(24, 24), null);
+                e.Graphics.DrawImage(bmp, 4, (_brandIconBox.Height - 24) / 2, 24, 24);
+            }
         };
 
         _brandTextStack = new TableLayoutPanel
@@ -170,40 +182,72 @@ public sealed class MainForm : XtraForm
         _brandPanel.Controls.Add(_brandTextStack);
         _brandPanel.Controls.Add(_brandIconBox);
 
-        // Alt Sistem Çevrimiçi Kartı
+        // Alt Kullanıcı Profili + Çıkış Kartı
         _statusFooter = new Panel
         {
             Dock = DockStyle.Bottom,
             Height = 76,
-            Padding = new Padding(14, 8, 14, 14)
+            Padding = new Padding(12, 8, 12, 12)
         };
         _statusFooter.Paint += (_, e) =>
         {
             var p = ThemePalette.Current;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var boxRect = new RectangleF(14, 8, _statusFooter.Width - 28, _statusFooter.Height - 22);
+            var boxRect = new RectangleF(12, 8, _statusFooter.Width - 24, _statusFooter.Height - 20);
             using var path = ModernCardPanel.CreateRoundedPath(boxRect, 8f);
-            using var fill = new SolidBrush(p.SidebarHover);
+            using var fill = new SolidBrush(p.SurfaceSubtle);
+            using var border = new Pen(p.Border, 1f);
             e.Graphics.FillPath(fill, path);
+            e.Graphics.DrawPath(border, path);
 
-            using var dot = new SolidBrush(ColorTranslator.FromHtml("#34D399"));
-            e.Graphics.FillEllipse(dot, 26, 22, 8, 8);
-
-            TextRenderer.DrawText(
-                e.Graphics,
-                "Sistem Çevrimiçi",
-                ThemeTypography.Caption,
-                new Rectangle(40, 15, _statusFooter.Width - 58, 20),
-                Color.White,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            var avatarRect = new RectangleF(22, 21, 28, 28);
+            using var avatarFill = new SolidBrush(p.PrimarySoft);
+            using var avatarPen = new Pen(p.Primary, 1f);
+            e.Graphics.FillEllipse(avatarFill, avatarRect);
+            e.Graphics.DrawEllipse(avatarPen, avatarRect);
 
             TextRenderer.DrawText(
                 e.Graphics,
-                "v1.0.0 • Bağlantı Aktif",
+                GetUserInitials(),
                 ThemeTypography.Caption,
-                new Rectangle(40, 35, _statusFooter.Width - 58, 18),
-                p.SidebarMuted,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                new Rectangle(22, 21, 28, 28),
+                p.Primary,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+            string displayName = _session.IsAuthenticated && !string.IsNullOrWhiteSpace(_session.CurrentUserFullName)
+                ? _session.CurrentUserFullName.Split(' ')[0]
+                : "Halit";
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                displayName,
+                ThemeTypography.BodyStrong,
+                new Rectangle(58, 16, _statusFooter.Width - 104, 18),
+                p.TextPrimary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                "v1.0.0 · Çevrimiçi",
+                ThemeTypography.Caption,
+                new Rectangle(58, 34, _statusFooter.Width - 104, 16),
+                p.TextSecondary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            var logoutSvg = SvgIcons.Get("logout", p.TextSecondary);
+            using var logoutBmp = SvgBitmap.Create(logoutSvg).Render(new Size(16, 16), null);
+            e.Graphics.DrawImage(logoutBmp, _statusFooter.Width - 38, 27, 16, 16);
+        };
+        _statusFooter.MouseMove += (_, e) =>
+        {
+            _statusFooter.Cursor = e.X >= _statusFooter.Width - 46 ? Cursors.Hand : Cursors.Default;
+        };
+        _statusFooter.MouseClick += (_, e) =>
+        {
+            if (e.X >= _statusFooter.Width - 46)
+            {
+                PerformLogout();
+            }
         };
 
         _sidebar = new AccordionControl
@@ -420,8 +464,7 @@ public sealed class MainForm : XtraForm
         _scheduleView.ScheduleChanged += async (_, _) => await RefreshAllModulesAsync();
         _attendanceView.AttendanceChanged += async (_, _) => await RefreshAllModulesAsync();
         _attendanceView.TestNotificationRequested += (_, _) => ShowDemoNotification();
-        _examsView.ExamsChanged += async (_, _) => await RefreshAllModulesAsync();
-        _assignmentsView.AssignmentsChanged += async (_, _) => await RefreshAllModulesAsync();
+        _examsAndAssignmentsView.DataChanged += async (_, _) => await RefreshAllModulesAsync();
         _settingsView.SettingsUpdated += async (_, _) => await RefreshAllModulesAsync();
         _settingsView.LogoutRequested += (_, _) => PerformLogout();
 
@@ -493,8 +536,7 @@ public sealed class MainForm : XtraForm
         await _coursesView.RefreshDataAsync();
         await _scheduleView.RefreshDataAsync();
         await _attendanceView.RefreshDataAsync();
-        await _examsView.RefreshDataAsync();
-        await _assignmentsView.RefreshDataAsync();
+        await _examsAndAssignmentsView.RefreshDataAsync();
         await _settingsView.RefreshDataAsync();
         await UpdateBellBadgeAsync(now);
     }
@@ -615,7 +657,9 @@ public sealed class MainForm : XtraForm
         _leftContainer.BackColor = p.SidebarBackground;
         _brandPanel.BackColor = p.SidebarBackground;
         _brandIconBox.BackColor = p.SidebarBackground;
+        _brandIconBox.Invalidate();
         _brandTextStack.BackColor = p.SidebarBackground;
+        _brandTitle.Appearance.ForeColor = p.TextPrimary;
         _brandSubtitle.Appearance.ForeColor = p.SidebarMuted;
         _statusFooter.BackColor = p.SidebarBackground;
         _statusFooter.Invalidate();
@@ -653,7 +697,7 @@ public sealed class MainForm : XtraForm
             bool isSelected = kv.Key == _activeKey;
             kv.Value.NavItem.ImageOptions.SvgImage = SvgIcons.Get(
                 kv.Value.IconKey,
-                isSelected ? p.SidebarActiveFore : p.SidebarText);
+                isSelected ? p.Primary : p.SidebarMuted);
         }
         _sidebar.Invalidate();
     }
@@ -705,10 +749,9 @@ public sealed class MainForm : XtraForm
         AddNavItem(mainGroup, "dashboard", "Genel Bakış", "Bugünkü akademik durumun aşağıda.", "dashboard", _dashboardView);
         AddNavItem(mainGroup, "courses", "Dersler", "Ders listesi ve devamsızlık sınır tanımları", "courses", _coursesView);
         AddNavItem(mainGroup, "schedule", "Haftalık Program", "Günlük ders saatleri, sınıf ve oturum bazlı hatırlatma süreleri", "schedule", _scheduleView);
-        AddNavItem(mainGroup, "attendance", "Yoklama", "Ders sonrası yoklama kayıtları ve girilmemiş oturumlar", "attendance", _attendanceView);
-        AddNavItem(mainGroup, "exams", "Sınavlar", "Yaklaşan sınav tarihleri ve sınav yerleri", "exams", _examsView);
-        AddNavItem(mainGroup, "assignments", "Ödevler", "Teslim tarihi yaklaşan ödev ve görevler", "assignments", _assignmentsView);
-        AddNavItem(mainGroup, "ai-import", "AI Program Aktar", "Ekran görüntüsü veya metinden ders programı aktarma", "ai-import", new PlaceholderPageView("Yapay Zekâ Program Aktarma", "Gemini API destekli otomatik ders programı ayrıştırma modülü Aşama 6'da eklenecektir."));
+        AddNavItem(mainGroup, "attendance", "Devamsızlık Takibi", "Ders bazlı devamsızlık kayıtları, bekleyen yoklamalar ve geçmiş", "attendance", _attendanceView);
+        AddNavItem(mainGroup, "exams-assignments", "Sınavlar ve Ödevler", "Yaklaşan sınav tarihleri ve ödev teslimleri", "assignments", _examsAndAssignmentsView);
+        AddNavItem(mainGroup, "ai-import", "AI Asistan", "Ders programın, devamsızlık risklerin ve sınav takviminle bağlantılı danışman", "ai-import", new PlaceholderPageView("Yapay Zekâ Asistanı", "Gemini API destekli ders programı aktarma ve akademik danışman modülü Faz B (Aşama 6) ile aktif edilecektir."));
 
         AddNavItem(toolsGroup, "settings", "Ayarlar", "Hesap, tema ve varsayılan hatırlatma süresi", "settings", _settingsView);
 
@@ -756,6 +799,11 @@ public sealed class MainForm : XtraForm
 
     private void NavigateTo(string key)
     {
+        if (key is "exams" or "assignments")
+        {
+            key = "exams-assignments";
+        }
+
         if (!_pages.TryGetValue(key, out var entry))
         {
             return;

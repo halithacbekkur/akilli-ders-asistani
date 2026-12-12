@@ -112,19 +112,44 @@ public sealed class WeeklyScheduleGridControl : Control
 
             if (isToday)
             {
-                using var todayBg = new SolidBrush(Color.FromArgb(55, p.PrimarySoft));
+                using var todayBg = new SolidBrush(Color.FromArgb(40, p.PrimarySoft));
                 g.FillRectangle(todayBg, x, 0, colW, Height);
             }
 
             g.DrawLine(softGridPen, x, 0, x, Height);
 
-            TextRenderer.DrawText(
-                g,
-                DayNames[d],
-                isToday ? ThemeTypography.BodyStrong : ThemeTypography.Caption,
-                new Rectangle((int)x, 0, (int)colW, headerH),
-                isToday ? p.Primary : p.TextSecondary,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (isToday)
+            {
+                int badgeW = 46;
+                int dayW = Math.Max(40, (int)colW - badgeW - 14);
+                TextRenderer.DrawText(
+                    g,
+                    DayNames[d],
+                    ThemeTypography.BodyStrong,
+                    new Rectangle((int)x + 8, 0, dayW, headerH),
+                    p.TextPrimary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+                DesignSystem.DrawPill(
+                    g,
+                    (int)(x + colW - badgeW - 6),
+                    (headerH - 20) / 2,
+                    badgeW,
+                    20,
+                    "Bugün",
+                    p.PrimarySoft,
+                    p.Primary);
+            }
+            else
+            {
+                TextRenderer.DrawText(
+                    g,
+                    DayNames[d],
+                    ThemeTypography.Caption,
+                    new Rectangle((int)x, 0, (int)colW, headerH),
+                    p.TextSecondary,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
         }
 
         // Yatay saat çizgileri
@@ -146,6 +171,9 @@ public sealed class WeeklyScheduleGridControl : Control
         }
 
         // Ders blokları
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        Color cardFillColor = isDark ? p.SurfaceHover : p.SurfaceSubtle;
+
         foreach (var slot in _slots)
         {
             int dayIndex = (int)slot.DayOfWeek - 1;
@@ -164,24 +192,31 @@ public sealed class WeeklyScheduleGridControl : Control
 
             var rect = new RectangleF(bx, by, bw, bh);
             bool isSelected = SelectedSlot?.Id == slot.Id;
+            Color accentColor = ThemePalette.GetCourseAccentColor(slot.CourseId);
 
             using (var path = ModernCardPanel.CreateRoundedPath(rect, 7f))
-            using (var fill = new SolidBrush(p.PrimarySoft))
-            using (var border = new Pen(isSelected ? p.Primary : p.CalloutBorder, isSelected ? 1.8f : 1f))
+            using (var fill = new SolidBrush(cardFillColor))
+            using (var border = new Pen(isSelected ? p.Primary : p.Border, isSelected ? 1.8f : 1f))
             {
                 g.FillPath(fill, path);
                 g.DrawPath(border, path);
             }
 
-            // Sol 3px vurgu şeridi
+            // Sol 3px ders vurgu şeridi
             using (var barPath = ModernCardPanel.CreateRoundedPath(new RectangleF(bx + 2, by + 4, 3f, bh - 8), 1.5f))
-            using (var barBrush = new SolidBrush(p.Primary))
+            using (var barBrush = new SolidBrush(accentColor))
             {
                 g.FillPath(barBrush, barPath);
             }
 
-            int tx = (int)bx + 9;
-            int tw = Math.Max(20, (int)bw - 12);
+            // Üst solda 6x6 renk noktası
+            using (var dotBrush = new SolidBrush(accentColor))
+            {
+                g.FillEllipse(dotBrush, bx + 10, by + 9, 6f, 6f);
+            }
+
+            int tx = (int)bx + 20;
+            int tw = Math.Max(20, (int)bw - 24);
 
             TextRenderer.DrawText(
                 g,
