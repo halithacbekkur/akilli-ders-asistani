@@ -568,8 +568,19 @@ public sealed class AiAssistantView : XtraUserControl
         AddWelcomeBubble();
         SetViewMode(importerMode: false);
         ApplyTheme();
-        ThemePalette.AttachLazyTheme(this, ApplyTheme);
+        ThemePalette.ThemeChanged += OnThemeChanged;
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            ThemePalette.ThemeChanged -= OnThemeChanged;
+        }
+        base.Dispose(disposing);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
 
     private void ApplyTheme()
     {
@@ -1344,15 +1355,18 @@ public sealed class AiAssistantView : XtraUserControl
         right.Appearance.Options.UseFont = true;
         right.Appearance.Options.UseForeColor = true;
 
-        ThemePalette.AttachLazyTheme(row, () =>
+        ThemePalette.ThemeChanged += (_, _) =>
         {
-            row.BackColor = ThemePalette.Surface;
-            left.Appearance.ForeColor = ThemePalette.TextSecondary;
-            if (title is "En Yakın Teslim" or "Sıradaki Ders")
+            if (!row.IsDisposed)
             {
-                right.Appearance.ForeColor = ThemePalette.TextPrimary;
+                row.BackColor = ThemePalette.Surface;
+                left.Appearance.ForeColor = ThemePalette.TextSecondary;
+                if (title is "En Yakın Teslim" or "Sıradaki Ders")
+                {
+                    right.Appearance.ForeColor = ThemePalette.TextPrimary;
+                }
             }
-        });
+        };
 
         row.Controls.Add(right);
         row.Controls.Add(left);
@@ -1413,15 +1427,18 @@ public sealed class AiAssistantView : XtraUserControl
         rightWrap.Controls.Add(dot);
         rightWrap.Controls.Add(right);
 
-        ThemePalette.AttachLazyTheme(row, () =>
+        ThemePalette.ThemeChanged += (_, _) =>
         {
-            row.BackColor = ThemePalette.Surface;
-            rightWrap.BackColor = ThemePalette.Surface;
-            dot.BackColor = ThemePalette.Surface;
-            left.Appearance.ForeColor = ThemePalette.TextSecondary;
-            right.Appearance.ForeColor = ThemePalette.SafeFore;
-            dot.Invalidate();
-        });
+            if (!row.IsDisposed)
+            {
+                row.BackColor = ThemePalette.Surface;
+                rightWrap.BackColor = ThemePalette.Surface;
+                dot.BackColor = ThemePalette.Surface;
+                left.Appearance.ForeColor = ThemePalette.TextSecondary;
+                right.Appearance.ForeColor = ThemePalette.SafeFore;
+                dot.Invalidate();
+            }
+        };
 
         row.Controls.Add(rightWrap);
         row.Controls.Add(left);

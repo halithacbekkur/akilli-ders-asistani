@@ -183,39 +183,6 @@ public static class ThemePalette
     [DllImport("user32.dll")]
     private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
-    /// <summary>
-    /// Gizli sayfalarda tema geçişini erteleyip yalnızca görünür olunca anında uygular.
-    /// </summary>
-    public static void AttachLazyTheme(Control control, Action applyTheme)
-    {
-        AppThemeMode lastApplied = CurrentMode;
-
-        void SyncIfNeeded()
-        {
-            if (control.IsDisposed || lastApplied == CurrentMode)
-            {
-                return;
-            }
-
-            if (control.Visible)
-            {
-                lastApplied = CurrentMode;
-                applyTheme();
-            }
-        }
-
-        void OnThemeChanged(object? sender, EventArgs e) => SyncIfNeeded();
-        void OnVisibleChanged(object? sender, EventArgs e) => SyncIfNeeded();
-
-        ThemeChanged += OnThemeChanged;
-        control.VisibleChanged += OnVisibleChanged;
-        control.Disposed += (_, _) =>
-        {
-            ThemeChanged -= OnThemeChanged;
-            control.VisibleChanged -= OnVisibleChanged;
-        };
-    }
-
     public static void SetMode(AppThemeMode mode)
     {
         if (CurrentMode == mode)
@@ -243,11 +210,7 @@ public static class ThemePalette
 
         try
         {
-            foreach (var form in openForms)
-            {
-                DesignSystem.ApplyNativeTitleBarTheme(form);
-            }
-
+            DesignSystem.ApplyDevExpressSkin(mode);
             ThemeChanged?.Invoke(null, EventArgs.Empty);
         }
         finally

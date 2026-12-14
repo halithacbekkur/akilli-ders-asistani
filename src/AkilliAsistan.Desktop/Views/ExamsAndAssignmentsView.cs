@@ -76,8 +76,19 @@ public sealed class ExamsAndAssignmentsView : XtraUserControl
         Controls.Add(_root);
 
         ApplyTheme();
-        ThemePalette.AttachLazyTheme(this, ApplyTheme);
+        ThemePalette.ThemeChanged += OnThemeChanged;
     }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            ThemePalette.ThemeChanged -= OnThemeChanged;
+        }
+        base.Dispose(disposing);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
 
     private void ApplyTheme()
     {

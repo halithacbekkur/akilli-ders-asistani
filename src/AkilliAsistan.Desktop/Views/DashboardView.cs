@@ -186,17 +186,20 @@ public sealed class DashboardView : XtraUserControl
 
         ApplyTheme();
         LoadPreviewData(DateTime.Now);
-        ThemePalette.AttachLazyTheme(this, ApplyTheme);
+        ThemePalette.ThemeChanged += OnThemeChanged;
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            ThemePalette.ThemeChanged -= OnThemeChanged;
             _toolTip.Dispose();
         }
         base.Dispose(disposing);
     }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
 
     private void ApplyTheme()
     {

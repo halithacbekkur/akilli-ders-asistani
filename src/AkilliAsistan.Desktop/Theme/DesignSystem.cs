@@ -1,6 +1,5 @@
 using System.Drawing.Drawing2D;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using AkilliAsistan.Core.Enums;
 using AkilliAsistan.Desktop.Controls;
 using DevExpress.LookAndFeel;
@@ -24,46 +23,25 @@ public static class DesignSystem
     private static readonly ConditionalWeakTable<SimpleButton, ButtonVisualState> ButtonStates = new();
     private static bool _gridDeselectFilterInstalled;
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
-
     public static void Initialize()
     {
         WindowsFormsSettings.SetDPIAware();
+        WindowsFormsSettings.EnableFormSkins();
         WindowsFormsSettings.DefaultFont = ThemeTypography.Body;
         WindowsFormsSettings.DefaultMenuFont = ThemeTypography.Body;
         WindowsFormsSettings.AllowRoundedWindowCorners = DefaultBoolean.True;
-        WindowsFormsSettings.ScrollUIMode = ScrollUIMode.Fluent;
+        ApplyDevExpressSkin(ThemePalette.CurrentMode);
     }
 
-    public static void ApplyNativeTitleBarTheme(Form form)
+    public static void ApplyDevExpressSkin(AppThemeMode mode)
     {
-        if (form.IsDisposed || !form.IsHandleCreated)
+        if (mode == AppThemeMode.Dark)
         {
-            return;
+            UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Darkness);
         }
-
-        try
+        else
         {
-            bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
-            int darkFlag = isDark ? 1 : 0;
-            const int dwmwaUseImmersiveDarkMode = 20;
-            const int dwmwaCaptionColor = 35;
-            const int dwmwaTextColor = 36;
-
-            DwmSetWindowAttribute(form.Handle, dwmwaUseImmersiveDarkMode, ref darkFlag, sizeof(int));
-
-            Color cap = ThemePalette.PageBackground;
-            int capRef = cap.R | (cap.G << 8) | (cap.B << 16);
-            DwmSetWindowAttribute(form.Handle, dwmwaCaptionColor, ref capRef, sizeof(int));
-
-            Color txt = ThemePalette.TextPrimary;
-            int txtRef = txt.R | (txt.G << 8) | (txt.B << 16);
-            DwmSetWindowAttribute(form.Handle, dwmwaTextColor, ref txtRef, sizeof(int));
-        }
-        catch
-        {
-            // Eski Windows sürümlerinde varsayılan başlık çubuğu korunur
+            UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Default);
         }
     }
 
@@ -71,41 +49,18 @@ public static class DesignSystem
     {
         form.BackColor = ThemePalette.PageBackground;
         form.Font = ThemeTypography.Body;
-        if (form.IsHandleCreated)
-        {
-            ApplyNativeTitleBarTheme(form);
-        }
-        else
-        {
-            form.HandleCreated += (_, _) => ApplyNativeTitleBarTheme(form);
-        }
     }
 
     public static void StyleInput(BaseEdit edit)
     {
-        edit.Properties.LookAndFeel.UseDefaultLookAndFeel = false;
-        edit.Properties.LookAndFeel.Style = LookAndFeelStyle.Flat;
-        edit.BorderStyle = BorderStyles.Simple;
         edit.Properties.Appearance.Font = ThemeTypography.Body;
         edit.Properties.Appearance.BackColor = ThemePalette.Surface;
         edit.Properties.Appearance.ForeColor = ThemePalette.TextPrimary;
-        edit.Properties.Appearance.BorderColor = ThemePalette.Border;
         edit.Properties.Appearance.Options.UseFont = true;
         edit.Properties.Appearance.Options.UseBackColor = true;
         edit.Properties.Appearance.Options.UseForeColor = true;
-        edit.Properties.Appearance.Options.UseBorderColor = true;
-        edit.Properties.AppearanceFocused.BorderColor = ThemePalette.Primary;
-        edit.Properties.AppearanceFocused.Options.UseBorderColor = true;
         edit.Properties.AutoHeight = false;
         edit.Height = ThemeSpacing.ButtonHeight;
-
-        if (edit is PopupBaseEdit popup)
-        {
-            popup.Properties.AppearanceDropDown.BackColor = ThemePalette.Surface;
-            popup.Properties.AppearanceDropDown.ForeColor = ThemePalette.TextPrimary;
-            popup.Properties.AppearanceDropDown.Options.UseBackColor = true;
-            popup.Properties.AppearanceDropDown.Options.UseForeColor = true;
-        }
     }
 
     public static void StylePrimaryButton(SimpleButton button)
@@ -116,8 +71,6 @@ public static class DesignSystem
     public static void StyleCheckEdit(CheckEdit check)
     {
         var p = ThemePalette.Current;
-        check.Properties.LookAndFeel.UseDefaultLookAndFeel = false;
-        check.Properties.LookAndFeel.Style = LookAndFeelStyle.Flat;
         check.Properties.CheckBoxOptions.Style = CheckBoxStyle.Custom;
         check.Properties.ImageOptions.SvgImageChecked = SvgIcons.Get("check-on", p.Primary);
         check.Properties.ImageOptions.SvgImageUnchecked = SvgIcons.Get("check-off", p.Border);
@@ -149,10 +102,7 @@ public static class DesignSystem
             && view.OptionsSelection.EnableAppearanceFocusedRow
             && view.FocusedRowHandle >= 0;
 
-        grid.LookAndFeel.UseDefaultLookAndFeel = false;
-        grid.LookAndFeel.Style = LookAndFeelStyle.Flat;
-        grid.BackColor = ThemePalette.Surface;
-        view.PaintStyleName = "Flat";
+        grid.LookAndFeel.UseDefaultLookAndFeel = true;
 
         view.BorderStyle = BorderStyles.NoBorder;
         view.OptionsView.ShowGroupPanel = false;
@@ -175,11 +125,9 @@ public static class DesignSystem
         view.Appearance.HeaderPanel.Font = ThemeTypography.Caption;
         view.Appearance.HeaderPanel.ForeColor = ThemePalette.TextSecondary;
         view.Appearance.HeaderPanel.BackColor = ThemePalette.SurfaceSubtle;
-        view.Appearance.HeaderPanel.BorderColor = ThemePalette.Border;
         view.Appearance.HeaderPanel.Options.UseFont = true;
         view.Appearance.HeaderPanel.Options.UseForeColor = true;
         view.Appearance.HeaderPanel.Options.UseBackColor = true;
-        view.Appearance.HeaderPanel.Options.UseBorderColor = true;
         view.Appearance.HeaderPanel.TextOptions.HAlignment = HorzAlignment.Near;
 
         view.Appearance.Row.Font = ThemeTypography.Body;
@@ -419,7 +367,9 @@ public static class DesignSystem
     {
         var p = ThemePalette.Current;
         accordion.LookAndFeel.UseDefaultLookAndFeel = false;
-        accordion.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        accordion.LookAndFeel.SetSkinStyle(
+            SkinStyle.WXI,
+            ThemePalette.CurrentMode == AppThemeMode.Dark ? SkinSvgPalette.WXI.Darkness : SkinSvgPalette.WXI.Default);
         accordion.Width = ThemeSpacing.SidebarWidth;
         accordion.ViewType = AccordionControlViewType.Standard;
         accordion.AllowItemSelection = true;
@@ -432,7 +382,7 @@ public static class DesignSystem
 
         accordion.Appearance.Item.Normal.Font = ThemeTypography.Body;
         accordion.Appearance.Item.Normal.ForeColor = p.SidebarText;
-        accordion.Appearance.Item.Normal.BackColor = p.SidebarBackground;
+        accordion.Appearance.Item.Normal.BackColor = Color.Transparent;
         accordion.Appearance.Item.Normal.Options.UseFont = true;
         accordion.Appearance.Item.Normal.Options.UseForeColor = true;
         accordion.Appearance.Item.Normal.TextOptions.WordWrap = WordWrap.NoWrap;
