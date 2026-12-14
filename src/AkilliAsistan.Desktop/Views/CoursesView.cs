@@ -571,8 +571,7 @@ public sealed class CoursesView : XtraUserControl
 
         if (e.Column.FieldName == nameof(CourseGridRow.Name))
         {
-            e.DefaultDraw();
-            DesignSystem.FillCellBackground(e.Graphics, _gridView, e.RowHandle, e.Bounds);
+            DesignSystem.FillCellBackground(e);
 
             bool hasRoom = !string.IsNullOrWhiteSpace(row.Classroom);
             var titleRect = hasRoom
@@ -604,8 +603,7 @@ public sealed class CoursesView : XtraUserControl
 
         if (e.Column.FieldName == nameof(CourseGridRow.AttendancePercent))
         {
-            e.DefaultDraw();
-            DesignSystem.FillCellBackground(e.Graphics, _gridView, e.RowHandle, e.Bounds);
+            DesignSystem.FillCellBackground(e);
 
             var (pillBack, pillFore) = DesignSystem.GetRiskColors(row.RiskLevel);
             Color pctColor = row.RiskLevel switch
@@ -636,8 +634,7 @@ public sealed class CoursesView : XtraUserControl
 
         if (e.Column.FieldName == nameof(CourseGridRow.Actions))
         {
-            e.DefaultDraw();
-            DesignSystem.FillCellBackground(e.Graphics, _gridView, e.RowHandle, e.Bounds);
+            DesignSystem.FillCellBackground(e);
 
             int midX = e.Bounds.X + e.Bounds.Width / 2;
             int iconY = e.Bounds.Y + (e.Bounds.Height - 16) / 2;

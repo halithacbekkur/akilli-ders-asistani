@@ -241,19 +241,23 @@ public static class DesignSystem
                 return;
             }
 
-            FillCellBackground(e.Graphics, view, e.RowHandle, e.Bounds);
+            FillCellBackground(e);
 
-            var viewInfo = view.GetViewInfo() as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridViewInfo;
-            int rowLeft = viewInfo?.GetGridRowInfo(e.RowHandle)?.Bounds.X ?? e.Bounds.X;
-            int leftInset = e.Bounds.X <= rowLeft + 4 ? 11 : 8;
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            flags |= e.Appearance.TextOptions.HAlignment switch
+            {
+                HorzAlignment.Center => TextFormatFlags.HorizontalCenter,
+                HorzAlignment.Far => TextFormatFlags.Right,
+                _ => TextFormatFlags.Left
+            };
 
             TextRenderer.DrawText(
                 e.Graphics,
                 e.DisplayText ?? string.Empty,
                 e.Appearance.Font,
-                new Rectangle(e.Bounds.X + leftInset, e.Bounds.Y, Math.Max(10, e.Bounds.Width - leftInset - 6), e.Bounds.Height),
+                new Rectangle(e.Bounds.X + 2, e.Bounds.Y, Math.Max(4, e.Bounds.Width - 4), e.Bounds.Height),
                 e.Appearance.ForeColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                flags);
 
             e.Handled = true;
         };
@@ -267,21 +271,41 @@ public static class DesignSystem
         rowHandle >= 0 &&
         rowHandle == view.FocusedRowHandle;
 
-    public static void FillCellBackground(Graphics g, GridView? view, int rowHandle, Rectangle cellBounds)
+    public static void FillCellBackground(RowCellCustomDrawEventArgs e)
     {
+        var view = e.Column?.View as GridView;
         var p = ThemePalette.Current;
-        if (view is null || !IsRowSelectedVisual(view, rowHandle))
-        {
-            using var surfaceBrush = new SolidBrush(p.Surface);
-            g.FillRectangle(surfaceBrush, cellBounds);
-            return;
-        }
+        var viewInfo = view?.GetViewInfo() as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridViewInfo;
+        var rowInfo = viewInfo?.GetGridRowInfo(e.RowHandle);
+        var cellInfo = e.Cell as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridCellInfo;
 
-        var viewInfo = view.GetViewInfo() as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridViewInfo;
-        var rowInfo = viewInfo?.GetGridRowInfo(rowHandle);
+        Rectangle baseCellRect = cellInfo is not null && cellInfo.Bounds.Width > 0
+            ? cellInfo.Bounds
+            : e.Bounds;
+
         Rectangle rowRect = rowInfo is not null && rowInfo.Bounds.Width > 0
             ? rowInfo.Bounds
-            : cellBounds;
+            : baseCellRect;
+
+        int top = rowRect.Top;
+        int bottom = Math.Max(top + 1, rowRect.Bottom - 1);
+        int left = e.Column is not null && e.Column.VisibleIndex == 0
+            ? Math.Min(rowRect.Left, baseCellRect.Left)
+            : baseCellRect.Left;
+        int right = view is not null && e.Column is not null && e.Column.VisibleIndex == view.VisibleColumns.Count - 1
+            ? Math.Max(rowRect.Right, baseCellRect.Right)
+            : baseCellRect.Right + 1;
+
+        var fillRect = Rectangle.FromLTRB(left, top, Math.Max(left + 1, right), bottom);
+
+        if (view is null || !IsRowSelectedVisual(view, e.RowHandle))
+        {
+            using var surfaceBrush = new SolidBrush(p.Surface);
+            e.Graphics.FillRectangle(surfaceBrush, fillRect);
+            using var linePen = new Pen(p.Border);
+            e.Graphics.DrawLine(linePen, fillRect.Left, bottom, fillRect.Right, bottom);
+            return;
+        }
 
         bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
         Color startColor = isDark
@@ -292,7 +316,7 @@ public static class DesignSystem
             : BlendColor(p.Surface, p.Primary, 0.05f);
         Color endColor = p.Surface;
 
-        var gradRect = new Rectangle(rowRect.X, cellBounds.Y, Math.Max(4, rowRect.Width), Math.Max(1, cellBounds.Height));
+        var gradRect = new Rectangle(rowRect.Left, top, Math.Max(4, rowRect.Width), Math.Max(1, bottom - top));
         using (var grad = new LinearGradientBrush(gradRect, startColor, endColor, LinearGradientMode.Horizontal))
         {
             grad.InterpolationColors = new ColorBlend
@@ -300,13 +324,18 @@ public static class DesignSystem
                 Colors = new[] { startColor, midColor, endColor },
                 Positions = new[] { 0f, 0.50f, 1f }
             };
-            g.FillRectangle(grad, cellBounds);
+            e.Graphics.FillRectangle(grad, fillRect);
         }
 
-        if (cellBounds.X <= rowRect.X + 4)
+        using (var linePen = new Pen(p.Border))
+        {
+            e.Graphics.DrawLine(linePen, fillRect.Left, bottom, fillRect.Right, bottom);
+        }
+
+        if (e.Column is not null && e.Column.VisibleIndex == 0)
         {
             using var barBrush = new SolidBrush(p.Primary);
-            g.FillRectangle(barBrush, rowRect.X, cellBounds.Y, 3, cellBounds.Height);
+            e.Graphics.FillRectangle(barBrush, baseCellRect.Left, top, 3, Math.Max(1, bottom - top));
         }
     }
 
@@ -413,21 +442,9 @@ public static class DesignSystem
 
     public static void DrawStatusPill(RowCellCustomDrawEventArgs e, string text, Color backColor, Color foreColor)
     {
-        e.DefaultDraw();
-        var view = e.Column?.View as GridView;
-        FillCellBackground(e.Graphics, view, e.RowHandle, e.Bounds);
+        FillCellBackground(e);
 
-        int xOffset = 6;
-        if (view is not null && IsRowSelectedVisual(view, e.RowHandle))
-        {
-            var viewInfo = view.GetViewInfo() as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridViewInfo;
-            int rowLeft = viewInfo?.GetGridRowInfo(e.RowHandle)?.Bounds.X ?? e.Bounds.X;
-            if (e.Bounds.X <= rowLeft + 4)
-            {
-                xOffset = 9;
-            }
-        }
-
+        int xOffset = 4;
         DrawPill(e.Graphics, e.Bounds.X + xOffset, e.Bounds.Y + (e.Bounds.Height - 22) / 2, e.Bounds.Width - xOffset - 4, 22, text, backColor, foreColor);
         e.Handled = true;
     }
