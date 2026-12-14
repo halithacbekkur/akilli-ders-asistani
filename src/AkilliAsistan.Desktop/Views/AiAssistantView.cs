@@ -56,6 +56,7 @@ public sealed class AiAssistantView : XtraUserControl
     private readonly Panel _statusDotPanel;
     private readonly LabelControl _recentTitleLabel;
     private readonly SimpleButton _clearHistoryBtn;
+    private readonly Panel _newChatGap;
     private readonly Panel _recentListHost;
     private readonly LabelControl _recentEmptyLabel;
     private readonly List<SavedChatThread> _recentThreads = new();
@@ -338,7 +339,7 @@ public sealed class AiAssistantView : XtraUserControl
             Padding = Padding.Empty
         };
         rightCol.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 236f));
+        rightCol.RowStyles.Add(new RowStyle(SizeType.Absolute, 244f));
         rightCol.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         var contextCard = new ModernCardPanel
@@ -412,7 +413,7 @@ public sealed class AiAssistantView : XtraUserControl
         _newChatBtn.ImageOptions.ImageToTextIndent = 8;
         _newChatBtn.Click += (_, _) => ResetChat();
 
-        var newChatGap = new Panel { Dock = DockStyle.Top, Height = 10 };
+        _newChatGap = new Panel { Dock = DockStyle.Top, Height = 10 };
 
         _recentListHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         _recentEmptyLabel = new LabelControl
@@ -427,7 +428,7 @@ public sealed class AiAssistantView : XtraUserControl
         _recentEmptyLabel.Appearance.Options.UseForeColor = true;
 
         recentBody.Controls.Add(_recentListHost);
-        recentBody.Controls.Add(newChatGap);
+        recentBody.Controls.Add(_newChatGap);
         recentBody.Controls.Add(_newChatBtn);
         recentBody.Controls.Add(recentHeader);
         recentCard.Controls.Add(recentBody);
@@ -624,6 +625,8 @@ public sealed class AiAssistantView : XtraUserControl
         _clearHistoryBtn.AppearanceHovered.ForeColor = p.CriticalFore;
         _clearHistoryBtn.AppearanceHovered.Options.UseForeColor = true;
         _recentEmptyLabel.Appearance.ForeColor = p.TextMuted;
+        _newChatGap.BackColor = p.Surface;
+        _recentListHost.Parent!.BackColor = p.Surface;
         _recentListHost.BackColor = p.Surface;
         _statusDotPanel.Invalidate();
 
@@ -786,13 +789,12 @@ public sealed class AiAssistantView : XtraUserControl
             return;
         }
 
-        PersistCurrentThread();
         _activeThreadId = Guid.NewGuid();
         _history.Clear();
         _lastUserPrompt = null;
         _chatStack.Controls.Clear();
         AddWelcomeBubble();
-        RebuildRecentChatsList();
+        UpdateActiveThreadHighlight();
     }
 
     private void PersistCurrentThread()
@@ -859,7 +861,23 @@ public sealed class AiAssistantView : XtraUserControl
         {
             if (c is RecentThreadRow row)
             {
+                row.SetActive(row.ThreadId == _activeThreadId);
                 row.Invalidate();
+            }
+            else if (c is Panel spacer)
+            {
+                spacer.BackColor = ThemePalette.Surface;
+            }
+        }
+    }
+
+    private void UpdateActiveThreadHighlight()
+    {
+        foreach (Control c in _recentListHost.Controls)
+        {
+            if (c is RecentThreadRow row)
+            {
+                row.SetActive(row.ThreadId == _activeThreadId);
             }
         }
     }
@@ -873,12 +891,13 @@ public sealed class AiAssistantView : XtraUserControl
 
         if (_activeThreadId == thread.Id && _history.Count > 0)
         {
+            UpdateActiveThreadHighlight();
             return;
         }
 
-        PersistCurrentThread();
-
         _activeThreadId = thread.Id;
+        UpdateActiveThreadHighlight();
+
         _history.Clear();
         _chatStack.Controls.Clear();
         string? prevUser = null;
@@ -899,7 +918,6 @@ public sealed class AiAssistantView : XtraUserControl
         }
 
         _lastUserPrompt = prevUser;
-        RebuildRecentChatsList();
 
         if (_chatStack.Controls.Count > 0)
         {
@@ -1851,12 +1869,14 @@ public sealed class AiAssistantView : XtraUserControl
     private sealed class RecentThreadRow : Control
     {
         private readonly SavedChatThread _thread;
-        private readonly bool _isActive;
+        private bool _isActive;
         private readonly Action _onSelect;
         private readonly Action _onDelete;
         private bool _hovered;
         private bool _deleteHovered;
         private Rectangle _deleteRect;
+
+        public Guid ThreadId => _thread.Id;
 
         public RecentThreadRow(SavedChatThread thread, bool isActive, Action onSelect, Action onDelete)
         {
@@ -1875,6 +1895,15 @@ public sealed class AiAssistantView : XtraUserControl
             Dock = DockStyle.Top;
             Height = 52;
             Cursor = Cursors.Hand;
+        }
+
+        public void SetActive(bool active)
+        {
+            if (_isActive != active)
+            {
+                _isActive = active;
+                Invalidate();
+            }
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -1909,7 +1938,7 @@ public sealed class AiAssistantView : XtraUserControl
             {
                 if ((_hovered || _isActive) && _deleteRect.Contains(e.Location))
                 {
-                    _onDelete();
+                    BeginInvoke(_onDelete);
                     return;
                 }
 
