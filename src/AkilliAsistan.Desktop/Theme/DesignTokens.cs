@@ -186,6 +186,23 @@ public static class ThemePalette
     [DllImport("dwmapi.dll")]
     private static extern int DwmFlush();
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out Win32Rect pvAttribute, int cbAttribute);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Rect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    private static bool _isSwitchingTheme;
+
     /// <summary>
     /// Gizli sayfalarda tema geçişini erteleyip yalnızca görünür olunca anında uygular.
     /// </summary>
@@ -221,11 +238,12 @@ public static class ThemePalette
 
     public static void SetMode(AppThemeMode mode)
     {
-        if (CurrentMode == mode)
+        if (CurrentMode == mode || _isSwitchingTheme)
         {
             return;
         }
 
+        _isSwitchingTheme = true;
         CurrentMode = mode;
         _ = Task.Run(() => SaveMode(mode));
 
@@ -285,14 +303,53 @@ public static class ThemePalette
                 form.Update();
             }
 
-            if (overlays.Count > 0)
+            void ReleaseOverlays()
             {
+                foreach (var form in openForms)
+                {
+                    if (!form.IsDisposed && form.IsHandleCreated)
+                    {
+                        RedrawWindow(
+                            form.Handle,
+                            IntPtr.Zero,
+                            IntPtr.Zero,
+                            RdwErase | RdwFrame | RdwInvalidate | RdwAllChildren | RdwUpdateNow);
+                        form.Update();
+                    }
+                }
+
                 TryDwmFlush();
                 foreach (var overlay in overlays)
                 {
-                    overlay.Close();
-                    overlay.Dispose();
+                    if (!overlay.IsDisposed)
+                    {
+                        overlay.Hide();
+                        overlay.Close();
+                        overlay.Dispose();
+                    }
                 }
+
+                _isSwitchingTheme = false;
+            }
+
+            if (overlays.Count > 0 && openForms.Count > 0 && !openForms[0].IsDisposed && openForms[0].IsHandleCreated)
+            {
+                // DevExpress'in kuyruktaki tüm boyama/skin mesajları bittikten sonra overlay'i tek karede kaldır
+                openForms[0].BeginInvoke(() =>
+                {
+                    if (!openForms[0].IsDisposed && openForms[0].IsHandleCreated)
+                    {
+                        openForms[0].BeginInvoke(ReleaseOverlays);
+                    }
+                    else
+                    {
+                        ReleaseOverlays();
+                    }
+                });
+            }
+            else
+            {
+                ReleaseOverlays();
             }
         }
     }
@@ -319,6 +376,7 @@ public static class ThemePalette
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
+            TopMost = true;
             Bounds = bounds;
             DoubleBuffered = true;
             Enabled = false;
@@ -332,9 +390,26 @@ public static class ThemePalette
             {
                 const int wsExNoActivate = 0x08000000;
                 const int wsExToolWindow = 0x00000080;
+                const int wsExTopMost = 0x00000008;
                 var cp = base.CreateParams;
-                cp.ExStyle |= wsExNoActivate | wsExToolWindow;
+                cp.ExStyle |= wsExNoActivate | wsExToolWindow | wsExTopMost;
                 return cp;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                // Windows 11 pencere açılma/kapanma animasyonunu tamamen kapat (tek kare anlık değişim)
+                const int dwmwaTransitionsForceDisabled = 3;
+                int disable = 1;
+                DwmSetWindowAttribute(Handle, dwmwaTransitionsForceDisabled, ref disable, sizeof(int));
+            }
+            catch
+            {
+                // Eski Windows sürümlerinde sessizce devam et
             }
         }
 
@@ -361,8 +436,7 @@ public static class ThemePalette
         {
             try
             {
-                var screenBounds = Screen.FromControl(target).Bounds;
-                var captureRect = Rectangle.Intersect(target.Bounds, screenBounds);
+                Rectangle captureRect = GetVisibleWindowBounds(target);
                 if (captureRect.Width < 20 || captureRect.Height < 20)
                 {
                     return null;
@@ -383,6 +457,27 @@ public static class ThemePalette
             {
                 return null;
             }
+        }
+
+        private static Rectangle GetVisibleWindowBounds(Form target)
+        {
+            var screen = Screen.FromControl(target);
+            if (target.WindowState == FormWindowState.Maximized)
+            {
+                return screen.WorkingArea;
+            }
+
+            const int dwmwaExtendedFrameBounds = 9;
+            if (DwmGetWindowAttribute(target.Handle, dwmwaExtendedFrameBounds, out var rect, Marshal.SizeOf<Win32Rect>()) == 0)
+            {
+                var r = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+                if (r.Width > 20 && r.Height > 20)
+                {
+                    return Rectangle.Intersect(r, screen.Bounds);
+                }
+            }
+
+            return Rectangle.Intersect(target.Bounds, screen.Bounds);
         }
     }
 
