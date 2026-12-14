@@ -55,7 +55,7 @@ public sealed class MainForm : XtraForm
     private readonly LabelControl _pageSubtitleLabel;
     private readonly FlowLayoutPanel _headerRightFlow;
     private readonly Panel _dateChip;
-    private readonly SimpleButton _themeToggleButton;
+    private readonly ThemeSegmentSwitch _themeSwitch;
     private readonly Panel _bellPanel;
     private readonly Panel _avatarPanel;
 
@@ -319,7 +319,7 @@ public sealed class MainForm : XtraForm
         _headerRightFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 486,
+            Width = 430,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = new Padding(0, 8, 0, 0)
@@ -387,17 +387,11 @@ public sealed class MainForm : XtraForm
         };
         _bellPanel.Click += (_, _) => NavigateTo("attendance");
 
-        _themeToggleButton = new SimpleButton
+        _themeSwitch = new ThemeSegmentSwitch
         {
-            Width = 118,
-            Height = 34,
-            Margin = new Padding(0, 0, 10, 0),
-            AllowFocus = false
+            Size = new Size(66, 32),
+            Margin = new Padding(0, 1, 10, 0)
         };
-        _themeToggleButton.ImageOptions.SvgImageSize = new Size(15, 15);
-        _themeToggleButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
-        _themeToggleButton.ImageOptions.ImageToTextIndent = 6;
-        _themeToggleButton.Click += (_, _) => ThemePalette.ToggleMode();
 
         _dateChip = new Panel
         {
@@ -425,7 +419,7 @@ public sealed class MainForm : XtraForm
 
         _headerRightFlow.Controls.Add(_avatarPanel);
         _headerRightFlow.Controls.Add(_bellPanel);
-        _headerRightFlow.Controls.Add(_themeToggleButton);
+        _headerRightFlow.Controls.Add(_themeSwitch);
         _headerRightFlow.Controls.Add(_dateChip);
 
         _headerPanel.Controls.Add(_titleStack);
@@ -683,10 +677,7 @@ public sealed class MainForm : XtraForm
         _pageSubtitleLabel.Appearance.ForeColor = p.TextSecondary;
 
         DesignSystem.StyleSidebar(_sidebar);
-        DesignSystem.StyleSecondaryButton(_themeToggleButton);
-        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
-        _themeToggleButton.Text = isDark ? "Açık Tema" : "Koyu Tema";
-        _themeToggleButton.ImageOptions.SvgImage = SvgIcons.Get(isDark ? "sun" : "moon", p.TextPrimary);
+        _themeSwitch.Invalidate();
 
         RefreshSidebarIcons();
         _dateChip.Invalidate();

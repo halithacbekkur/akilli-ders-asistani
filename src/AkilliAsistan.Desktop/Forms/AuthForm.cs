@@ -38,7 +38,7 @@ public sealed class AuthForm : XtraForm
     private readonly DoubleBufferedPanel _rightPanel;
     private readonly Panel _formColumn;
 
-    private readonly SimpleButton _themeToggleButton;
+    private readonly ThemeSegmentSwitch _themeSwitch;
     private readonly LabelControl _formTitleLabel;
     private readonly LabelControl _formSubtitleLabel;
 
@@ -123,16 +123,11 @@ public sealed class AuthForm : XtraForm
         _rightPanel.Paint += RightPanel_Paint;
         _rightPanel.Resize += (_, _) => LayoutRightArea();
 
-        // Sağ üstte minimal ikon-yalnız tema değiştirici
-        _themeToggleButton = new SimpleButton
+        // Sağ üstte ikili segment tema değiştirici
+        _themeSwitch = new ThemeSegmentSwitch
         {
-            Size = new Size(34, 34),
-            AllowFocus = false,
-            ToolTip = "Açık / Koyu Tema"
+            Size = new Size(66, 32)
         };
-        _themeToggleButton.ImageOptions.SvgImageSize = new Size(16, 16);
-        _themeToggleButton.ImageOptions.Location = ImageLocation.MiddleCenter;
-        _themeToggleButton.Click += (_, _) => ThemePalette.ToggleMode();
 
         // Ortalanmış form sütunu
         _formColumn = new Panel
@@ -379,7 +374,7 @@ public sealed class AuthForm : XtraForm
         _kvkkCheck.TabIndex = 5;
         _submitButton.TabIndex = 6;
 
-        _rightPanel.Controls.Add(_themeToggleButton);
+        _rightPanel.Controls.Add(_themeSwitch);
         _rightPanel.Controls.Add(_formColumn);
 
         _cardShell.Controls.Add(_rightPanel);
@@ -495,8 +490,8 @@ public sealed class AuthForm : XtraForm
             return;
         }
 
-        _themeToggleButton.Location = new Point(availW - _themeToggleButton.Width - 16, 16);
-        _themeToggleButton.BringToFront();
+        _themeSwitch.Location = new Point(availW - _themeSwitch.Width - 16, 16);
+        _themeSwitch.BringToFront();
 
         int colW = Math.Min(MaxFormColumnWidth, Math.Max(310, availW - 64));
         int contentH = MeasureAndLayoutForm(colW);
@@ -652,10 +647,7 @@ public sealed class AuthForm : XtraForm
         _submitButton.Height = SubmitButtonHeight;
         UpdateSubmitButtonIcon();
 
-        DesignSystem.StyleSecondaryButton(_themeToggleButton);
-        _themeToggleButton.Size = new Size(34, 34);
-        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
-        _themeToggleButton.ImageOptions.SvgImage = SvgIcons.Get(isDark ? "sun" : "moon", p.TextPrimary);
+        _themeSwitch.Invalidate();
 
         _strengthPanel.Invalidate();
         _canvasPanel.Invalidate();
