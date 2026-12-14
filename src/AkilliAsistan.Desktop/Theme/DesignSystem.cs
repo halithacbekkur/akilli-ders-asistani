@@ -17,6 +17,9 @@ namespace AkilliAsistan.Desktop.Theme;
 /// </summary>
 public static class DesignSystem
 {
+    private static readonly List<(GridControl Grid, GridView View)> RegisteredGrids = new();
+    private static bool _gridDeselectFilterInstalled;
+
     public static void Initialize()
     {
         WindowsFormsSettings.SetDPIAware();
@@ -126,6 +129,12 @@ public static class DesignSystem
 
     public static void StyleGrid(GridControl grid, GridView view, bool highlightFocusedRow = true)
     {
+        bool alreadyRegistered = RegisteredGrids.Any(x => ReferenceEquals(x.Grid, grid) && ReferenceEquals(x.View, view));
+        bool keepSelection = alreadyRegistered
+            && highlightFocusedRow
+            && view.OptionsSelection.EnableAppearanceFocusedRow
+            && view.FocusedRowHandle >= 0;
+
         grid.LookAndFeel.UseDefaultLookAndFeel = true;
 
         view.BorderStyle = BorderStyles.NoBorder;
@@ -136,7 +145,7 @@ public static class DesignSystem
         view.OptionsView.EnableAppearanceEvenRow = false;
         view.OptionsBehavior.Editable = false;
         view.OptionsSelection.EnableAppearanceFocusedCell = false;
-        view.OptionsSelection.EnableAppearanceFocusedRow = highlightFocusedRow;
+        view.OptionsSelection.EnableAppearanceFocusedRow = keepSelection;
         view.FocusRectStyle = DrawFocusRectStyle.None;
 
         view.RowHeight = ThemeSpacing.GridRowHeight;
@@ -173,6 +182,108 @@ public static class DesignSystem
 
         view.Appearance.Empty.BackColor = ThemePalette.Surface;
         view.Appearance.Empty.Options.UseBackColor = true;
+
+        if (highlightFocusedRow && !alreadyRegistered)
+        {
+            RegisterGridForDeselect(grid, view);
+        }
+    }
+
+    private static void RegisterGridForDeselect(GridControl grid, GridView view)
+    {
+        RegisteredGrids.Add((grid, view));
+
+        if (!_gridDeselectFilterInstalled)
+        {
+            _gridDeselectFilterInstalled = true;
+            Application.AddMessageFilter(new GridDeselectMessageFilter());
+        }
+
+        void DeferClear()
+        {
+            if (grid.IsDisposed) return;
+            if (grid.IsHandleCreated)
+            {
+                grid.BeginInvoke(() => ClearGridSelection(view));
+            }
+            else
+            {
+                ClearGridSelection(view);
+            }
+        }
+
+        grid.DataSourceChanged += (_, _) => DeferClear();
+        grid.HandleCreated += (_, _) => DeferClear();
+        grid.Disposed += (_, _) => RegisteredGrids.RemoveAll(x => ReferenceEquals(x.Grid, grid));
+
+        view.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+
+            var hit = view.CalcHitInfo(e.Location);
+            if (hit.InRow && hit.RowHandle >= 0)
+            {
+                ClearOtherGridSelections(grid);
+                view.OptionsSelection.EnableAppearanceFocusedRow = true;
+                view.FocusedRowHandle = hit.RowHandle;
+                view.InvalidateRow(hit.RowHandle);
+            }
+            else if (!hit.InColumn)
+            {
+                ClearGridSelection(view);
+            }
+        };
+
+        ClearGridSelection(view);
+    }
+
+    private static void ClearGridSelection(GridView view)
+    {
+        if (view.GridControl is null || view.GridControl.IsDisposed)
+        {
+            return;
+        }
+
+        view.OptionsSelection.EnableAppearanceFocusedRow = false;
+        view.ClearSelection();
+        if (view.FocusedRowHandle != GridControl.InvalidRowHandle)
+        {
+            view.FocusedRowHandle = GridControl.InvalidRowHandle;
+        }
+        view.GridControl.Invalidate();
+    }
+
+    private static void ClearOtherGridSelections(GridControl activeGrid)
+    {
+        for (int i = RegisteredGrids.Count - 1; i >= 0; i--)
+        {
+            var (g, v) = RegisteredGrids[i];
+            if (g.IsDisposed)
+            {
+                RegisteredGrids.RemoveAt(i);
+                continue;
+            }
+
+            if (!ReferenceEquals(g, activeGrid))
+            {
+                ClearGridSelection(v);
+            }
+        }
+    }
+
+    private static void ClearAllGridSelections()
+    {
+        for (int i = RegisteredGrids.Count - 1; i >= 0; i--)
+        {
+            var (g, v) = RegisteredGrids[i];
+            if (g.IsDisposed)
+            {
+                RegisteredGrids.RemoveAt(i);
+                continue;
+            }
+
+            ClearGridSelection(v);
+        }
     }
 
     public static void StyleSidebar(AccordionControl accordion)
@@ -331,6 +442,40 @@ public static class DesignSystem
                 using var pen = new Pen(ThemePalette.Border, 1f);
                 e.Graphics.DrawPath(pen, path);
             };
+        }
+    }
+
+    private sealed class GridDeselectMessageFilter : IMessageFilter
+    {
+        private const int WmLButtonDown = 0x0201;
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg != WmLButtonDown || RegisteredGrids.Count == 0)
+            {
+                return false;
+            }
+
+            Control? target = Control.FromHandle(m.HWnd);
+            Control? cursor = target;
+            while (cursor is not null)
+            {
+                if (cursor is SimpleButton or ButtonBase)
+                {
+                    return false;
+                }
+
+                if (cursor is GridControl clickedGrid)
+                {
+                    ClearOtherGridSelections(clickedGrid);
+                    return false;
+                }
+
+                cursor = cursor.Parent;
+            }
+
+            ClearAllGridSelections();
+            return false;
         }
     }
 }
