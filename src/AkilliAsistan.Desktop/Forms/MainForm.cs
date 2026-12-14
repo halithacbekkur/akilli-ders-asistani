@@ -27,6 +27,7 @@ public sealed class MainForm : XtraForm
     private readonly AttendanceView _attendanceView;
     private readonly ExamsAndAssignmentsView _examsAndAssignmentsView;
     private readonly AiAssistantView _aiAssistantView;
+    private readonly ProfileView _profileView;
     private readonly SettingsView _settingsView;
     private readonly IUserSession _session;
     private readonly DesktopNotificationChannel _desktopChannel;
@@ -37,6 +38,8 @@ public sealed class MainForm : XtraForm
     private int _pendingBellCount;
     private bool _forceExit;
     private bool _trayHintShown;
+    private bool _footerHoverProfile;
+    private bool _footerHoverLogout;
 
     public bool LogoutRequested { get; private set; }
 
@@ -57,7 +60,6 @@ public sealed class MainForm : XtraForm
     private readonly Panel _dateChip;
     private readonly ThemeSegmentSwitch _themeSwitch;
     private readonly Panel _bellPanel;
-    private readonly Panel _avatarPanel;
 
     private readonly AccordionControl _sidebar;
     private readonly NavigationFrame _navigationFrame;
@@ -75,6 +77,7 @@ public sealed class MainForm : XtraForm
         AttendanceView attendanceView,
         ExamsAndAssignmentsView examsAndAssignmentsView,
         AiAssistantView aiAssistantView,
+        ProfileView profileView,
         SettingsView settingsView,
         IUserSession session,
         DesktopNotificationChannel desktopChannel,
@@ -88,6 +91,7 @@ public sealed class MainForm : XtraForm
         _attendanceView = attendanceView;
         _examsAndAssignmentsView = examsAndAssignmentsView;
         _aiAssistantView = aiAssistantView;
+        _profileView = profileView;
         _settingsView = settingsView;
         _session = session;
         _desktopChannel = desktopChannel;
@@ -195,27 +199,22 @@ public sealed class MainForm : XtraForm
         _statusFooter.Paint += (_, e) =>
         {
             var p = ThemePalette.Current;
+            bool isProfileActive = _activeKey == "profile";
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var boxRect = new RectangleF(12, 8, _statusFooter.Width - 24, _statusFooter.Height - 20);
-            using var path = ModernCardPanel.CreateRoundedPath(boxRect, 8f);
-            using var fill = new SolidBrush(p.SurfaceSubtle);
-            using var border = new Pen(p.Border, 1f);
+            using var path = ModernCardPanel.CreateRoundedPath(boxRect, 9f);
+            using var fill = new SolidBrush(isProfileActive || _footerHoverProfile ? p.PrimarySoft : p.SurfaceSubtle);
+            using var border = new Pen(isProfileActive || _footerHoverProfile ? p.Primary : p.Border, 1f);
             e.Graphics.FillPath(fill, path);
             e.Graphics.DrawPath(border, path);
 
-            var avatarRect = new RectangleF(22, 21, 28, 28);
-            using var avatarFill = new SolidBrush(p.PrimarySoft);
-            using var avatarPen = new Pen(p.Primary, 1f);
-            e.Graphics.FillEllipse(avatarFill, avatarRect);
-            e.Graphics.DrawEllipse(avatarPen, avatarRect);
-
-            TextRenderer.DrawText(
+            var avatarRect = new RectangleF(21, 19, 32, 32);
+            UserProfilePrefsStore.DrawCircularAvatar(
                 e.Graphics,
+                avatarRect,
+                _session.CurrentUserId,
                 GetUserInitials(),
-                ThemeTypography.Caption,
-                new Rectangle(22, 21, 28, 28),
-                p.Primary,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                ThemeTypography.BodyStrong);
 
             string displayName = _session.IsAuthenticated && !string.IsNullOrWhiteSpace(_session.CurrentUserFullName)
                 ? _session.CurrentUserFullName.Split(' ')[0]
@@ -225,31 +224,53 @@ public sealed class MainForm : XtraForm
                 e.Graphics,
                 displayName,
                 ThemeTypography.BodyStrong,
-                new Rectangle(58, 16, _statusFooter.Width - 104, 18),
+                new Rectangle(60, 16, _statusFooter.Width - 106, 18),
                 p.TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
             TextRenderer.DrawText(
                 e.Graphics,
-                "v1.0.0 · Çevrimiçi",
+                "Profilim · Çevrimiçi",
                 ThemeTypography.Caption,
-                new Rectangle(58, 34, _statusFooter.Width - 104, 16),
-                p.TextSecondary,
+                new Rectangle(60, 34, _statusFooter.Width - 106, 16),
+                isProfileActive || _footerHoverProfile ? p.Primary : p.TextSecondary,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-            var logoutSvg = SvgIcons.Get("logout", p.TextSecondary);
+            var logoutSvg = SvgIcons.Get("logout", _footerHoverLogout ? p.CriticalFore : p.TextSecondary);
             using var logoutBmp = SvgBitmap.Create(logoutSvg).Render(new Size(16, 16), null);
             e.Graphics.DrawImage(logoutBmp, _statusFooter.Width - 38, 27, 16, 16);
         };
+        _statusFooter.Cursor = Cursors.Hand;
         _statusFooter.MouseMove += (_, e) =>
         {
-            _statusFooter.Cursor = e.X >= _statusFooter.Width - 46 ? Cursors.Hand : Cursors.Default;
+            bool overLogout = e.X >= _statusFooter.Width - 46;
+            bool overProfile = !overLogout && e.X >= 12 && e.Y >= 8 && e.Y <= _statusFooter.Height - 12;
+            if (overLogout != _footerHoverLogout || overProfile != _footerHoverProfile)
+            {
+                _footerHoverLogout = overLogout;
+                _footerHoverProfile = overProfile;
+                _statusFooter.Invalidate();
+            }
+        };
+        _statusFooter.MouseLeave += (_, _) =>
+        {
+            if (_footerHoverLogout || _footerHoverProfile)
+            {
+                _footerHoverLogout = false;
+                _footerHoverProfile = false;
+                _statusFooter.Invalidate();
+            }
         };
         _statusFooter.MouseClick += (_, e) =>
         {
+            if (e.Button != MouseButtons.Left) return;
             if (e.X >= _statusFooter.Width - 46)
             {
                 PerformLogout();
+            }
+            else if (e.X >= 12)
+            {
+                NavigateTo("profile");
             }
         };
 
@@ -315,53 +336,21 @@ public sealed class MainForm : XtraForm
         _titleStack.Controls.Add(_pageTitleLabel, 0, 0);
         _titleStack.Controls.Add(_pageSubtitleLabel, 0, 1);
 
-        // Üst Sağ Araçlar: Avatar, Bildirim Zili, Tema Değiştirici, Tarih
+        // Üst Sağ Araçlar: Bildirim Zili, Tema Değiştirici, Tarih (Tekil profil avatarı sol altta)
         _headerRightFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 430,
+            Width = 380,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = new Padding(0, 8, 0, 0)
         };
 
-        _avatarPanel = new Panel
-        {
-            Width = 34,
-            Height = 34,
-            Margin = Padding.Empty,
-            Cursor = Cursors.Hand
-        };
-        _avatarPanel.Paint += (_, e) =>
-        {
-            var p = ThemePalette.Current;
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var brush = new SolidBrush(p.Primary);
-            e.Graphics.FillEllipse(brush, 0, 0, 33, 33);
-            TextRenderer.DrawText(
-                e.Graphics,
-                GetUserInitials(),
-                ThemeTypography.BodyStrong,
-                new Rectangle(0, 0, 34, 34),
-                p.PrimaryTextOnAccent,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        };
-
-        var avatarMenu = new ContextMenuStrip();
-        avatarMenu.Items.Add("Çıkış Yap", null, (_, _) =>
-        {
-            RememberMeStore.Clear();
-            _session.Clear();
-            LogoutRequested = true;
-            Close();
-        });
-        _avatarPanel.Click += (_, _) => avatarMenu.Show(_avatarPanel, new Point(0, _avatarPanel.Height));
-
         _bellPanel = new Panel
         {
             Width = 34,
             Height = 34,
-            Margin = new Padding(0, 0, 10, 0),
+            Margin = Padding.Empty,
             Cursor = Cursors.Hand
         };
         _bellPanel.Paint += (_, e) =>
@@ -417,7 +406,6 @@ public sealed class MainForm : XtraForm
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         };
 
-        _headerRightFlow.Controls.Add(_avatarPanel);
         _headerRightFlow.Controls.Add(_bellPanel);
         _headerRightFlow.Controls.Add(_themeSwitch);
         _headerRightFlow.Controls.Add(_dateChip);
@@ -462,9 +450,20 @@ public sealed class MainForm : XtraForm
         _attendanceView.AttendanceChanged += async (_, _) => await RefreshAllModulesAsync();
         _examsAndAssignmentsView.DataChanged += async (_, _) => await RefreshAllModulesAsync();
         _aiAssistantView.ScheduleImported += async (_, _) => await RefreshAllModulesAsync();
+        _profileView.ProfileUpdated += async (_, _) =>
+        {
+            _statusFooter.Invalidate();
+            if (_activeKey == "dashboard")
+            {
+                _pageTitleLabel.Text = GetGreeting(DateTime.Now);
+            }
+            await _settingsView.RefreshDataAsync();
+        };
         _settingsView.SettingsUpdated += async (_, _) => await RefreshAllModulesAsync();
         _settingsView.TestNotificationRequested += (_, _) => ShowDemoNotification();
         _settingsView.LogoutRequested += (_, _) => PerformLogout();
+
+        UserProfilePrefsStore.ProfilePrefsChanged += OnProfilePrefsChanged;
 
         _desktopChannel.NotificationReceived += OnDesktopNotificationReceived;
 
@@ -511,6 +510,7 @@ public sealed class MainForm : XtraForm
     {
         _desktopChannel.NotificationReceived -= OnDesktopNotificationReceived;
         ThemePalette.ThemeChanged -= OnThemeChanged;
+        UserProfilePrefsStore.ProfilePrefsChanged -= OnProfilePrefsChanged;
         _clockTimer.Stop();
         _clockTimer.Dispose();
         _trayIcon.Visible = false;
@@ -536,6 +536,7 @@ public sealed class MainForm : XtraForm
         await _attendanceView.RefreshDataAsync();
         await _examsAndAssignmentsView.RefreshDataAsync();
         await _aiAssistantView.RefreshDataAsync();
+        await _profileView.RefreshDataAsync();
         await _settingsView.RefreshDataAsync();
         await UpdateBellBadgeAsync(now);
     }
@@ -647,6 +648,7 @@ public sealed class MainForm : XtraForm
     }
 
     private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
+    private void OnProfilePrefsChanged(object? sender, EventArgs e) => _statusFooter.Invalidate();
 
     private void ApplyTheme()
     {
@@ -670,7 +672,6 @@ public sealed class MainForm : XtraForm
         _headerRightFlow.BackColor = p.PageBackground;
         _dateChip.BackColor = p.PageBackground;
         _bellPanel.BackColor = p.PageBackground;
-        _avatarPanel.BackColor = p.PageBackground;
         _navigationFrame.BackColor = p.PageBackground;
 
         _pageTitleLabel.Appearance.ForeColor = p.TextPrimary;
@@ -682,7 +683,6 @@ public sealed class MainForm : XtraForm
         RefreshSidebarIcons();
         _dateChip.Invalidate();
         _bellPanel.Invalidate();
-        _avatarPanel.Invalidate();
     }
 
     private void RefreshSidebarIcons()
@@ -749,7 +749,8 @@ public sealed class MainForm : XtraForm
         AddNavItem(mainGroup, "exams-assignments", "Sınavlar ve Ödevler", "Yaklaşan sınav tarihleri ve ödev teslimleri", "assignments", _examsAndAssignmentsView);
         AddNavItem(mainGroup, "ai-import", "AI Asistan", "Ders programın, devamsızlık risklerin ve sınav takviminle bağlantılı danışman", "ai-import", _aiAssistantView);
 
-        AddNavItem(toolsGroup, "settings", "Ayarlar", "Hesap, tema ve varsayılan hatırlatma süresi", "settings", _settingsView);
+        AddNavItem(toolsGroup, "profile", "Profilim", "Kişisel bilgiler, profil fotoğrafı ve hesap güvenliği", "user", _profileView);
+        AddNavItem(toolsGroup, "settings", "Ayarlar", "Bildirim tercihleri, tema ve oturum yönetimi", "settings", _settingsView);
 
         _sidebar.Elements.Add(mainGroup);
         _sidebar.Elements.Add(toolsGroup);
@@ -812,5 +813,6 @@ public sealed class MainForm : XtraForm
         _pageTitleLabel.Text = key == "dashboard" ? GetGreeting(now) : entry.Title;
         _pageSubtitleLabel.Text = entry.Subtitle;
         RefreshSidebarIcons();
+        _statusFooter.Invalidate();
     }
 }

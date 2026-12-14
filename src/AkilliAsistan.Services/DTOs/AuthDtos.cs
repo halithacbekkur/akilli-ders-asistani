@@ -14,4 +14,5 @@ public sealed record UserProfileDto(
     int Id,
     string FullName,
     string Email,
-    int DefaultReminderMinutes);
+    int DefaultReminderMinutes,
+    DateTime CreatedAt = default);

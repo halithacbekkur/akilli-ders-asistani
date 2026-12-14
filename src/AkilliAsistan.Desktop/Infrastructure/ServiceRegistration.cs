@@ -74,6 +74,7 @@ public static class ServiceRegistration
         services.AddTransient<AssignmentsView>();
         services.AddTransient<ExamsAndAssignmentsView>();
         services.AddTransient<AiAssistantView>();
+        services.AddTransient<ProfileView>();
         services.AddTransient<SettingsView>();
         services.AddTransient<MainForm>();
 
