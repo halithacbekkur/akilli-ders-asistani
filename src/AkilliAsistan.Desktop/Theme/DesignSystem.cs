@@ -170,7 +170,7 @@ public static class DesignSystem
         view.Appearance.Row.Options.UseForeColor = true;
         view.Appearance.Row.Options.UseBackColor = true;
 
-        view.Appearance.FocusedRow.BackColor = ThemePalette.PrimarySoft;
+        view.Appearance.FocusedRow.BackColor = ThemePalette.Surface;
         view.Appearance.FocusedRow.ForeColor = ThemePalette.TextPrimary;
         view.Appearance.FocusedRow.Options.UseBackColor = true;
         view.Appearance.FocusedRow.Options.UseForeColor = true;
@@ -234,7 +234,88 @@ public static class DesignSystem
             }
         };
 
+        view.CustomDrawCell += (_, e) =>
+        {
+            if (e.Handled || !IsRowSelectedVisual(view, e.RowHandle))
+            {
+                return;
+            }
+
+            FillCellBackground(e.Graphics, view, e.RowHandle, e.Bounds);
+
+            var viewInfo = view.GetViewInfo() as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridViewInfo;
+            int rowLeft = viewInfo?.GetGridRowInfo(e.RowHandle)?.Bounds.X ?? e.Bounds.X;
+            int leftInset = e.Bounds.X <= rowLeft + 4 ? 11 : 8;
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                e.DisplayText ?? string.Empty,
+                e.Appearance.Font,
+                new Rectangle(e.Bounds.X + leftInset, e.Bounds.Y, Math.Max(10, e.Bounds.Width - leftInset - 6), e.Bounds.Height),
+                e.Appearance.ForeColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            e.Handled = true;
+        };
+
         ClearGridSelection(view);
+    }
+
+    public static bool IsRowSelectedVisual(GridView? view, int rowHandle) =>
+        view is not null &&
+        view.OptionsSelection.EnableAppearanceFocusedRow &&
+        rowHandle >= 0 &&
+        rowHandle == view.FocusedRowHandle;
+
+    public static void FillCellBackground(Graphics g, GridView? view, int rowHandle, Rectangle cellBounds)
+    {
+        var p = ThemePalette.Current;
+        if (view is null || !IsRowSelectedVisual(view, rowHandle))
+        {
+            using var surfaceBrush = new SolidBrush(p.Surface);
+            g.FillRectangle(surfaceBrush, cellBounds);
+            return;
+        }
+
+        var viewInfo = view.GetViewInfo() as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridViewInfo;
+        var rowInfo = viewInfo?.GetGridRowInfo(rowHandle);
+        Rectangle rowRect = rowInfo is not null && rowInfo.Bounds.Width > 0
+            ? rowInfo.Bounds
+            : cellBounds;
+
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        Color startColor = isDark
+            ? BlendColor(p.Surface, p.Primary, 0.22f)
+            : BlendColor(p.Surface, p.Primary, 0.16f);
+        Color midColor = isDark
+            ? BlendColor(p.Surface, p.Primary, 0.07f)
+            : BlendColor(p.Surface, p.Primary, 0.05f);
+        Color endColor = p.Surface;
+
+        var gradRect = new Rectangle(rowRect.X, cellBounds.Y, Math.Max(4, rowRect.Width), Math.Max(1, cellBounds.Height));
+        using (var grad = new LinearGradientBrush(gradRect, startColor, endColor, LinearGradientMode.Horizontal))
+        {
+            grad.InterpolationColors = new ColorBlend
+            {
+                Colors = new[] { startColor, midColor, endColor },
+                Positions = new[] { 0f, 0.50f, 1f }
+            };
+            g.FillRectangle(grad, cellBounds);
+        }
+
+        if (cellBounds.X <= rowRect.X + 4)
+        {
+            using var barBrush = new SolidBrush(p.Primary);
+            g.FillRectangle(barBrush, rowRect.X, cellBounds.Y, 3, cellBounds.Height);
+        }
+    }
+
+    private static Color BlendColor(Color background, Color foreground, float alpha)
+    {
+        int r = (int)Math.Round(background.R * (1f - alpha) + foreground.R * alpha);
+        int g = (int)Math.Round(background.G * (1f - alpha) + foreground.G * alpha);
+        int b = (int)Math.Round(background.B * (1f - alpha) + foreground.B * alpha);
+        return Color.FromArgb(Math.Clamp(r, 0, 255), Math.Clamp(g, 0, 255), Math.Clamp(b, 0, 255));
     }
 
     private static void ClearGridSelection(GridView view)
@@ -333,12 +414,21 @@ public static class DesignSystem
     public static void DrawStatusPill(RowCellCustomDrawEventArgs e, string text, Color backColor, Color foreColor)
     {
         e.DefaultDraw();
-        using (var bgBrush = new SolidBrush(ThemePalette.Surface))
+        var view = e.Column?.View as GridView;
+        FillCellBackground(e.Graphics, view, e.RowHandle, e.Bounds);
+
+        int xOffset = 6;
+        if (view is not null && IsRowSelectedVisual(view, e.RowHandle))
         {
-            e.Graphics.FillRectangle(bgBrush, e.Bounds);
+            var viewInfo = view.GetViewInfo() as DevExpress.XtraGrid.Views.Grid.ViewInfo.GridViewInfo;
+            int rowLeft = viewInfo?.GetGridRowInfo(e.RowHandle)?.Bounds.X ?? e.Bounds.X;
+            if (e.Bounds.X <= rowLeft + 4)
+            {
+                xOffset = 9;
+            }
         }
 
-        DrawPill(e.Graphics, e.Bounds.X + 6, e.Bounds.Y + (e.Bounds.Height - 22) / 2, e.Bounds.Width - 10, 22, text, backColor, foreColor);
+        DrawPill(e.Graphics, e.Bounds.X + xOffset, e.Bounds.Y + (e.Bounds.Height - 22) / 2, e.Bounds.Width - xOffset - 4, 22, text, backColor, foreColor);
         e.Handled = true;
     }
 
