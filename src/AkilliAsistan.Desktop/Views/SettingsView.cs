@@ -22,6 +22,7 @@ public sealed class SettingsView : XtraUserControl
     private readonly LabelControl _reminderLabel;
     private readonly SpinEdit _reminderSpin;
     private readonly SimpleButton _saveReminderBtn;
+    private readonly SimpleButton _testNotificationBtn;
     private readonly LabelControl _statusLabel;
 
     private readonly LabelControl _appTitle;
@@ -32,6 +33,7 @@ public sealed class SettingsView : XtraUserControl
 
     public event EventHandler? SettingsUpdated;
     public event EventHandler? LogoutRequested;
+    public event EventHandler? TestNotificationRequested;
 
     public SettingsView(IUserSession session, IAuthService? authService = null)
     {
@@ -76,8 +78,15 @@ public sealed class SettingsView : XtraUserControl
         _reminderLabel.Appearance.Options.UseForeColor = true;
         _reminderLabel.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
 
-        var reminderRow = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(0, 6, 0, 4) };
-        _reminderSpin = new SpinEdit { Dock = DockStyle.Left, Width = 120 };
+        var reminderRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 46,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Padding = new Padding(0, 6, 0, 4)
+        };
+        _reminderSpin = new SpinEdit { Width = 110, Margin = new Padding(0, 0, 10, 0) };
         _reminderSpin.Properties.MinValue = 0;
         _reminderSpin.Properties.MaxValue = 240;
         _reminderSpin.Properties.IsFloatValue = false;
@@ -86,14 +95,25 @@ public sealed class SettingsView : XtraUserControl
         _saveReminderBtn = new SimpleButton
         {
             Text = "Ayarları Kaydet",
-            Width = 140,
-            Location = new Point(132, 6),
+            Width = 136,
+            Margin = new Padding(0, 0, 8, 0),
             AllowFocus = false
         };
         _saveReminderBtn.Click += async (_, _) => await SaveReminderAsync();
 
-        reminderRow.Controls.Add(_saveReminderBtn);
+        _testNotificationBtn = new SimpleButton
+        {
+            Text = "Bildirim Testi",
+            Width = 132,
+            Margin = Padding.Empty,
+            AllowFocus = false
+        };
+        _testNotificationBtn.ImageOptions.SvgImageSize = new Size(14, 14);
+        _testNotificationBtn.Click += (_, _) => TestNotificationRequested?.Invoke(this, EventArgs.Empty);
+
         reminderRow.Controls.Add(_reminderSpin);
+        reminderRow.Controls.Add(_saveReminderBtn);
+        reminderRow.Controls.Add(_testNotificationBtn);
 
         _statusLabel = new LabelControl
         {
@@ -124,19 +144,19 @@ public sealed class SettingsView : XtraUserControl
         var btnPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 48,
+            Height = 96,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
+            WrapContents = true,
             Padding = new Padding(0, 10, 0, 0)
         };
 
-        _darkThemeBtn = new SimpleButton { Text = "Nötr Antrasit (Koyu)", Width = 160, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
+        _darkThemeBtn = new SimpleButton { Text = "Nötr Antrasit (Koyu)", Width = 160, Margin = new Padding(0, 0, 8, 8), AllowFocus = false };
         _darkThemeBtn.Click += (_, _) => ThemePalette.SetMode(AppThemeMode.Dark);
 
-        _lightThemeBtn = new SimpleButton { Text = "Sıcak Kağıt (Açık)", Width = 152, Margin = new Padding(0, 0, 12, 0), AllowFocus = false };
+        _lightThemeBtn = new SimpleButton { Text = "Sıcak Kağıt (Açık)", Width = 152, Margin = new Padding(0, 0, 8, 8), AllowFocus = false };
         _lightThemeBtn.Click += (_, _) => ThemePalette.SetMode(AppThemeMode.Light);
 
-        _logoutBtn = new SimpleButton { Text = "Oturumu Kapat", Width = 132, AllowFocus = false };
+        _logoutBtn = new SimpleButton { Text = "Oturumu Kapat", Width = 132, Margin = new Padding(0, 0, 0, 8), AllowFocus = false };
         _logoutBtn.Click += (_, _) => LogoutRequested?.Invoke(this, EventArgs.Empty);
 
         btnPanel.Controls.Add(_darkThemeBtn);
@@ -185,25 +205,26 @@ public sealed class SettingsView : XtraUserControl
 
         DesignSystem.StyleInput(_reminderSpin);
         DesignSystem.StylePrimaryButton(_saveReminderBtn);
+        DesignSystem.StyleSecondaryButton(_testNotificationBtn);
+        _testNotificationBtn.ImageOptions.SvgImage = SvgIcons.Get("bell", p.TextPrimary);
 
         bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
-        StyleThemeOptionButton(_darkThemeBtn, isSelected: isDark, p);
-        StyleThemeOptionButton(_lightThemeBtn, isSelected: !isDark, p);
+        StyleThemeOptionButton(_darkThemeBtn, isSelected: isDark);
+        StyleThemeOptionButton(_lightThemeBtn, isSelected: !isDark);
 
-        DesignSystem.StyleSecondaryButton(_logoutBtn);
-        _logoutBtn.Appearance.ForeColor = p.CriticalFore;
-        _logoutBtn.Appearance.Options.UseForeColor = true;
+        DesignSystem.StyleDangerButton(_logoutBtn);
     }
 
-    private static void StyleThemeOptionButton(SimpleButton btn, bool isSelected, ThemePaletteColors p)
+    private static void StyleThemeOptionButton(SimpleButton btn, bool isSelected)
     {
-        DesignSystem.StyleSecondaryButton(btn);
-        btn.Appearance.BackColor = isSelected ? p.PrimarySoft : p.Surface;
-        btn.Appearance.ForeColor = isSelected ? p.Primary : p.TextSecondary;
-        btn.Appearance.Font = isSelected ? ThemeTypography.BodyStrong : ThemeTypography.Body;
-        btn.Appearance.Options.UseBackColor = true;
-        btn.Appearance.Options.UseForeColor = true;
-        btn.Appearance.Options.UseFont = true;
+        if (isSelected)
+        {
+            DesignSystem.StyleSoftActiveButton(btn);
+        }
+        else
+        {
+            DesignSystem.StyleSecondaryButton(btn);
+        }
     }
 
     public async Task RefreshDataAsync()

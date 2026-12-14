@@ -104,7 +104,7 @@ public static class ThemePalette
         Primary: ColorTranslator.FromHtml("#14B8A6"),
         PrimaryHover: ColorTranslator.FromHtml("#2DD4BF"),
         PrimarySoft: ColorTranslator.FromHtml("#132826"),
-        PrimaryTextOnAccent: ColorTranslator.FromHtml("#041E1C"),
+        PrimaryTextOnAccent: ColorTranslator.FromHtml("#FFFFFF"),
         TextPrimary: ColorTranslator.FromHtml("#EDEDEF"),
         TextSecondary: ColorTranslator.FromHtml("#8A8F98"),
         TextMuted: ColorTranslator.FromHtml("#6B707A"),

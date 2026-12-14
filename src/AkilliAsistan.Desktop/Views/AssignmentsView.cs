@@ -127,7 +127,7 @@ public sealed class AssignmentsView : XtraUserControl
         _addBtn.ImageOptions.SvgImage = SvgIcons.Get("plus", p.PrimaryTextOnAccent);
         DesignSystem.StyleSecondaryButton(_toggleBtn);
         DesignSystem.StyleSecondaryButton(_editBtn);
-        DesignSystem.StyleSecondaryButton(_deleteBtn);
+        DesignSystem.StyleDangerButton(_deleteBtn);
         DesignSystem.StyleGrid(_grid, _view, highlightFocusedRow: true);
     }
 

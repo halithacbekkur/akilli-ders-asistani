@@ -117,7 +117,7 @@ public sealed class ExamsView : XtraUserControl
         DesignSystem.StylePrimaryButton(_addBtn);
         _addBtn.ImageOptions.SvgImage = SvgIcons.Get("plus", p.PrimaryTextOnAccent);
         DesignSystem.StyleSecondaryButton(_editBtn);
-        DesignSystem.StyleSecondaryButton(_deleteBtn);
+        DesignSystem.StyleDangerButton(_deleteBtn);
         DesignSystem.StyleGrid(_grid, _view, highlightFocusedRow: true);
     }
 

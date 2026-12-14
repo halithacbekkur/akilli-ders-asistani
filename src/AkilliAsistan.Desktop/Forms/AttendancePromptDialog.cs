@@ -70,9 +70,7 @@ public sealed class AttendancePromptDialog : XtraForm
         attendedBtn.Click += (_, _) => Choose(AttendanceStatus.Attended);
 
         var absentBtn = new SimpleButton { Text = "Katılmadım", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 6, 0), AllowFocus = false };
-        DesignSystem.StyleSecondaryButton(absentBtn);
-        absentBtn.Appearance.ForeColor = ThemePalette.CriticalFore;
-        absentBtn.Appearance.Options.UseForeColor = true;
+        DesignSystem.StyleDangerButton(absentBtn);
         absentBtn.Click += (_, _) => Choose(AttendanceStatus.Absent);
 
         var exemptBtn = new SimpleButton { Text = "İptal / Muaf", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 6, 0), AllowFocus = false };

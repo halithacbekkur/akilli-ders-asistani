@@ -36,7 +36,6 @@ public sealed class AttendanceView : XtraUserControl
     private readonly SimpleButton _markAttendedBtn;
     private readonly SimpleButton _markAbsentBtn;
     private readonly SimpleButton _markExemptBtn;
-    private readonly SimpleButton _testPromptBtn;
     private readonly GridControl _pendingGrid;
     private readonly GridView _pendingView;
 
@@ -53,7 +52,6 @@ public sealed class AttendanceView : XtraUserControl
     private bool _suppressFilterEvent;
 
     public event EventHandler? AttendanceChanged;
-    public event EventHandler? TestNotificationRequested;
 
     public AttendanceView(
         IUserSession session,
@@ -132,28 +130,25 @@ public sealed class AttendanceView : XtraUserControl
         var pendingActions = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 470,
+            Width = 350,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = Padding.Empty
         };
 
-        _markAttendedBtn = new SimpleButton { Text = "Katıldım", Width = 96, AllowFocus = false };
+        _markAttendedBtn = new SimpleButton { Text = "Katıldım", Width = 108, AllowFocus = false };
+        _markAttendedBtn.ImageOptions.SvgImageSize = new Size(13, 13);
         _markAttendedBtn.Click += async (_, _) => await MarkPendingAsync(AttendanceStatus.Attended);
 
         _markAbsentBtn = new SimpleButton { Text = "Katılmadım", Width = 104, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
         _markAbsentBtn.Click += async (_, _) => await MarkPendingAsync(AttendanceStatus.Absent);
 
-        _markExemptBtn = new SimpleButton { Text = "İptal / Muaf", Width = 104, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
+        _markExemptBtn = new SimpleButton { Text = "İptal / Muaf", Width = 106, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
         _markExemptBtn.Click += async (_, _) => await MarkPendingAsync(AttendanceStatus.CancelledOrExempt);
-
-        _testPromptBtn = new SimpleButton { Text = "Bildirim Testi", Width = 112, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
-        _testPromptBtn.Click += (_, _) => TestNotificationRequested?.Invoke(this, EventArgs.Empty);
 
         pendingActions.Controls.Add(_markAttendedBtn);
         pendingActions.Controls.Add(_markAbsentBtn);
         pendingActions.Controls.Add(_markExemptBtn);
-        pendingActions.Controls.Add(_testPromptBtn);
 
         _pendingHeader.Controls.Add(pendingActions);
         _pendingHeader.Controls.Add(_pendingTitleLabel);
@@ -284,17 +279,15 @@ public sealed class AttendanceView : XtraUserControl
         }
 
         DesignSystem.StylePrimaryButton(_markAttendedBtn);
-        DesignSystem.StyleSecondaryButton(_markAbsentBtn);
-        _markAbsentBtn.Appearance.ForeColor = p.CriticalFore;
-        _markAbsentBtn.Appearance.Options.UseForeColor = true;
+        _markAttendedBtn.ImageOptions.SvgImage = SvgIcons.Get("check", p.PrimaryTextOnAccent);
+        DesignSystem.StyleDangerButton(_markAbsentBtn);
         DesignSystem.StyleSecondaryButton(_markExemptBtn);
-        DesignSystem.StyleSecondaryButton(_testPromptBtn);
 
         DesignSystem.StyleInput(_courseFilterCombo);
         DesignSystem.StylePrimaryButton(_addManualBtn);
         _addManualBtn.ImageOptions.SvgImage = SvgIcons.Get("plus", p.PrimaryTextOnAccent);
         DesignSystem.StyleSecondaryButton(_editHistoryBtn);
-        DesignSystem.StyleSecondaryButton(_deleteHistoryBtn);
+        DesignSystem.StyleDangerButton(_deleteHistoryBtn);
 
         DesignSystem.StyleGrid(_pendingGrid, _pendingView, highlightFocusedRow: true);
         DesignSystem.StyleGrid(_historyGrid, _historyView, highlightFocusedRow: true);

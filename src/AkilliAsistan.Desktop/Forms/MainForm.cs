@@ -466,10 +466,10 @@ public sealed class MainForm : XtraForm
         _coursesView.CoursesChanged += async (_, _) => await RefreshAllModulesAsync();
         _scheduleView.ScheduleChanged += async (_, _) => await RefreshAllModulesAsync();
         _attendanceView.AttendanceChanged += async (_, _) => await RefreshAllModulesAsync();
-        _attendanceView.TestNotificationRequested += (_, _) => ShowDemoNotification();
         _examsAndAssignmentsView.DataChanged += async (_, _) => await RefreshAllModulesAsync();
         _aiAssistantView.ScheduleImported += async (_, _) => await RefreshAllModulesAsync();
         _settingsView.SettingsUpdated += async (_, _) => await RefreshAllModulesAsync();
+        _settingsView.TestNotificationRequested += (_, _) => ShowDemoNotification();
         _settingsView.LogoutRequested += (_, _) => PerformLogout();
 
         _desktopChannel.NotificationReceived += OnDesktopNotificationReceived;

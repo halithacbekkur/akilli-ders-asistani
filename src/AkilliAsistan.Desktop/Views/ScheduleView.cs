@@ -161,7 +161,7 @@ public sealed class ScheduleView : XtraUserControl
         DesignSystem.StylePrimaryButton(_addButton);
         _addButton.ImageOptions.SvgImage = SvgIcons.Get("plus", p.PrimaryTextOnAccent);
         DesignSystem.StyleSecondaryButton(_editButton);
-        DesignSystem.StyleSecondaryButton(_deleteButton);
+        DesignSystem.StyleDangerButton(_deleteButton);
         DesignSystem.StyleGrid(_listGrid, _listGridView, highlightFocusedRow: true);
     }
 

@@ -1,8 +1,10 @@
 using System.Drawing.Drawing2D;
+using System.Runtime.CompilerServices;
 using AkilliAsistan.Core.Enums;
 using AkilliAsistan.Desktop.Controls;
 using DevExpress.LookAndFeel;
 using DevExpress.Utils;
+using DevExpress.Utils.Svg;
 using DevExpress.XtraBars.Navigation;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
@@ -18,6 +20,7 @@ namespace AkilliAsistan.Desktop.Theme;
 public static class DesignSystem
 {
     private static readonly List<(GridControl Grid, GridView View)> RegisteredGrids = new();
+    private static readonly ConditionalWeakTable<SimpleButton, ButtonVisualState> ButtonStates = new();
     private static bool _gridDeselectFilterInstalled;
 
     public static void Initialize()
@@ -62,35 +65,7 @@ public static class DesignSystem
 
     public static void StylePrimaryButton(SimpleButton button)
     {
-        button.LookAndFeel.UseDefaultLookAndFeel = false;
-        button.LookAndFeel.Style = LookAndFeelStyle.Flat;
-        button.ButtonStyle = BorderStyles.NoBorder;
-        button.Height = ThemeSpacing.ButtonHeight;
-        button.Cursor = Cursors.Hand;
-
-        button.Appearance.BackColor = ThemePalette.Primary;
-        button.Appearance.ForeColor = ThemePalette.PrimaryTextOnAccent;
-        button.Appearance.Font = ThemeTypography.BodyStrong;
-        button.Appearance.Options.UseBackColor = true;
-        button.Appearance.Options.UseForeColor = true;
-        button.Appearance.Options.UseFont = true;
-
-        button.AppearanceHovered.BackColor = ThemePalette.PrimaryHover;
-        button.AppearanceHovered.ForeColor = ThemePalette.PrimaryTextOnAccent;
-        button.AppearanceHovered.Options.UseBackColor = true;
-        button.AppearanceHovered.Options.UseForeColor = true;
-
-        button.AppearancePressed.BackColor = ThemePalette.PrimaryHover;
-        button.AppearancePressed.ForeColor = ThemePalette.PrimaryTextOnAccent;
-        button.AppearancePressed.Options.UseBackColor = true;
-        button.AppearancePressed.Options.UseForeColor = true;
-
-        button.AppearanceDisabled.BackColor = ThemePalette.Border;
-        button.AppearanceDisabled.ForeColor = ThemePalette.TextMuted;
-        button.AppearanceDisabled.Options.UseBackColor = true;
-        button.AppearanceDisabled.Options.UseForeColor = true;
-
-        ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, drawBorder: false);
+        ApplyLinearButtonStyle(button, ButtonVisualVariant.Primary);
     }
 
     public static void StyleCheckEdit(CheckEdit check)
@@ -106,25 +81,17 @@ public static class DesignSystem
 
     public static void StyleSecondaryButton(SimpleButton button)
     {
-        button.LookAndFeel.UseDefaultLookAndFeel = false;
-        button.LookAndFeel.Style = LookAndFeelStyle.Flat;
-        button.ButtonStyle = BorderStyles.NoBorder;
-        button.Height = ThemeSpacing.ButtonHeight;
-        button.Cursor = Cursors.Hand;
+        ApplyLinearButtonStyle(button, ButtonVisualVariant.Secondary);
+    }
 
-        button.Appearance.BackColor = ThemePalette.Surface;
-        button.Appearance.ForeColor = ThemePalette.TextPrimary;
-        button.Appearance.Font = ThemeTypography.Body;
-        button.Appearance.Options.UseBackColor = true;
-        button.Appearance.Options.UseForeColor = true;
-        button.Appearance.Options.UseFont = true;
+    public static void StyleDangerButton(SimpleButton button)
+    {
+        ApplyLinearButtonStyle(button, ButtonVisualVariant.Danger);
+    }
 
-        button.AppearanceHovered.BackColor = ThemePalette.SurfaceHover;
-        button.AppearanceHovered.ForeColor = ThemePalette.TextPrimary;
-        button.AppearanceHovered.Options.UseBackColor = true;
-        button.AppearanceHovered.Options.UseForeColor = true;
-
-        ApplyRoundedButtonCorners(button, ThemeSpacing.ButtonCornerRadius, drawBorder: true);
+    public static void StyleSoftActiveButton(SimpleButton button)
+    {
+        ApplyLinearButtonStyle(button, ButtonVisualVariant.SoftActive);
     }
 
     public static void StyleGrid(GridControl grid, GridView view, bool highlightFocusedRow = true)
@@ -512,44 +479,274 @@ public static class DesignSystem
         return Icon.FromHandle(bmp.GetHicon());
     }
 
-    private static void ApplyRoundedButtonCorners(SimpleButton button, int radius, bool drawBorder)
+    private enum ButtonVisualVariant
     {
-        if (button.Tag as string == "rounded-wired")
+        Primary,
+        Secondary,
+        Danger,
+        SoftActive
+    }
+
+    private sealed class ButtonVisualState
+    {
+        public ButtonVisualVariant Variant;
+        public bool IsHovered;
+        public bool IsPressed;
+        public bool Wired;
+    }
+
+    private static void ApplyLinearButtonStyle(SimpleButton button, ButtonVisualVariant variant)
+    {
+        button.LookAndFeel.UseDefaultLookAndFeel = false;
+        button.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        button.ButtonStyle = BorderStyles.NoBorder;
+        button.ShowFocusRectangle = DefaultBoolean.False;
+        button.Height = ThemeSpacing.ButtonHeight;
+        button.Cursor = Cursors.Hand;
+        button.Region = null;
+
+        button.Appearance.Font = variant is ButtonVisualVariant.Primary or ButtonVisualVariant.SoftActive
+            ? ThemeTypography.BodyStrong
+            : ThemeTypography.Body;
+        button.Appearance.Options.UseFont = true;
+
+        var state = ButtonStates.GetOrCreateValue(button);
+        state.Variant = variant;
+
+        if (!state.Wired)
         {
-            button.Invalidate();
+            state.Wired = true;
+            button.MouseEnter += (_, _) => { state.IsHovered = true; button.Invalidate(); };
+            button.MouseLeave += (_, _) => { state.IsHovered = false; state.IsPressed = false; button.Invalidate(); };
+            button.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) { state.IsPressed = true; button.Invalidate(); } };
+            button.MouseUp += (_, _) => { state.IsPressed = false; button.Invalidate(); };
+            button.EnabledChanged += (_, _) => button.Invalidate();
+            button.TextChanged += (_, _) => button.Invalidate();
+            button.Paint += (_, e) => PaintLinearButton(button, state, e.Graphics);
+        }
+
+        button.Invalidate();
+    }
+
+    private static void PaintLinearButton(SimpleButton button, ButtonVisualState state, Graphics g)
+    {
+        if (button.Width <= 2 || button.Height <= 2)
+        {
             return;
         }
 
-        button.Tag = "rounded-wired";
+        var p = ThemePalette.Current;
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        Color outerBg = GetEffectiveParentBackColor(button);
 
-        void UpdateRegion()
+        using (var bgBrush = new SolidBrush(outerBg))
         {
-            if (button.Width <= 0 || button.Height <= 0)
+            g.FillRectangle(bgBrush, 0, 0, button.Width, button.Height);
+        }
+
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+        Color topColor;
+        Color bottomColor;
+        Color borderColor;
+        Color sheenColor;
+        Color textColor;
+
+        if (!button.Enabled)
+        {
+            topColor = bottomColor = isDark ? ColorTranslator.FromHtml("#20242A") : ColorTranslator.FromHtml("#E2E8F0");
+            borderColor = isDark ? ColorTranslator.FromHtml("#2B3038") : ColorTranslator.FromHtml("#CBD5E1");
+            sheenColor = Color.Transparent;
+            textColor = isDark ? ColorTranslator.FromHtml("#64748B") : ColorTranslator.FromHtml("#94A3B8");
+        }
+        else
+        {
+            switch (state.Variant)
             {
-                return;
+                case ButtonVisualVariant.Primary:
+                    if (isDark)
+                    {
+                        (topColor, bottomColor, borderColor, sheenColor) = state.IsPressed
+                            ? (ColorTranslator.FromHtml("#0E8075"), ColorTranslator.FromHtml("#0A665E"), ColorTranslator.FromHtml("#149689"), Color.FromArgb(24, 255, 255, 255))
+                            : state.IsHovered
+                                ? (ColorTranslator.FromHtml("#17A89A"), ColorTranslator.FromHtml("#0F8B80"), ColorTranslator.FromHtml("#2DD4BF"), Color.FromArgb(72, 255, 255, 255))
+                                : (ColorTranslator.FromHtml("#149689"), ColorTranslator.FromHtml("#0D7A70"), ColorTranslator.FromHtml("#1BB2A3"), Color.FromArgb(56, 255, 255, 255));
+                    }
+                    else
+                    {
+                        (topColor, bottomColor, borderColor, sheenColor) = state.IsPressed
+                            ? (ColorTranslator.FromHtml("#0B6E65"), ColorTranslator.FromHtml("#085750"), ColorTranslator.FromHtml("#085750"), Color.FromArgb(24, 255, 255, 255))
+                            : state.IsHovered
+                                ? (ColorTranslator.FromHtml("#119489"), ColorTranslator.FromHtml("#0D7A70"), ColorTranslator.FromHtml("#0D7A70"), Color.FromArgb(68, 255, 255, 255))
+                                : (ColorTranslator.FromHtml("#0F847A"), ColorTranslator.FromHtml("#0B6B63"), ColorTranslator.FromHtml("#0B665E"), Color.FromArgb(56, 255, 255, 255));
+                    }
+                    textColor = Color.White;
+                    break;
+
+                case ButtonVisualVariant.Danger:
+                    if (isDark)
+                    {
+                        Color red = ColorTranslator.FromHtml("#EF4444");
+                        (topColor, bottomColor, borderColor, sheenColor, textColor) = state.IsPressed
+                            ? (BlendColor(outerBg, red, 0.26f), BlendColor(outerBg, red, 0.22f), Color.FromArgb(150, 248, 113, 113), Color.Transparent, ColorTranslator.FromHtml("#FECACA"))
+                            : state.IsHovered
+                                ? (BlendColor(outerBg, red, 0.21f), BlendColor(outerBg, red, 0.16f), Color.FromArgb(135, 248, 113, 113), Color.FromArgb(20, 255, 255, 255), ColorTranslator.FromHtml("#FCA5A5"))
+                                : (BlendColor(outerBg, red, 0.13f), BlendColor(outerBg, red, 0.09f), Color.FromArgb(86, 239, 68, 68), Color.FromArgb(14, 255, 255, 255), ColorTranslator.FromHtml("#F87171"));
+                    }
+                    else
+                    {
+                        (topColor, bottomColor, borderColor, sheenColor, textColor) = state.IsPressed
+                            ? (ColorTranslator.FromHtml("#FECACA"), ColorTranslator.FromHtml("#FCA5A5"), ColorTranslator.FromHtml("#F87171"), Color.Transparent, ColorTranslator.FromHtml("#991B1B"))
+                            : state.IsHovered
+                                ? (ColorTranslator.FromHtml("#FEE2E2"), ColorTranslator.FromHtml("#FECACA"), ColorTranslator.FromHtml("#FCA5A5"), Color.FromArgb(160, 255, 255, 255), ColorTranslator.FromHtml("#B91C1C"))
+                                : (ColorTranslator.FromHtml("#FFF5F5"), ColorTranslator.FromHtml("#FEF2F2"), ColorTranslator.FromHtml("#FECACA"), Color.FromArgb(190, 255, 255, 255), ColorTranslator.FromHtml("#DC2626"));
+                    }
+                    break;
+
+                case ButtonVisualVariant.SoftActive:
+                    if (isDark)
+                    {
+                        (topColor, bottomColor, borderColor, sheenColor, textColor) = state.IsHovered
+                            ? (BlendColor(outerBg, p.Primary, 0.24f), BlendColor(outerBg, p.Primary, 0.18f), Color.FromArgb(130, 45, 212, 191), Color.FromArgb(28, 255, 255, 255), ColorTranslator.FromHtml("#5EEAD4"))
+                            : (BlendColor(outerBg, p.Primary, 0.17f), BlendColor(outerBg, p.Primary, 0.12f), Color.FromArgb(95, 45, 212, 191), Color.FromArgb(20, 255, 255, 255), ColorTranslator.FromHtml("#2DD4BF"));
+                    }
+                    else
+                    {
+                        (topColor, bottomColor, borderColor, sheenColor, textColor) = state.IsHovered
+                            ? (ColorTranslator.FromHtml("#CCFBF1"), ColorTranslator.FromHtml("#99F6E4"), ColorTranslator.FromHtml("#2DD4BF"), Color.FromArgb(180, 255, 255, 255), ColorTranslator.FromHtml("#0F766E"))
+                            : (ColorTranslator.FromHtml("#F0FDFA"), ColorTranslator.FromHtml("#CCFBF1"), ColorTranslator.FromHtml("#5EEAD4"), Color.FromArgb(200, 255, 255, 255), ColorTranslator.FromHtml("#0F766E"));
+                    }
+                    break;
+
+                default: // Secondary
+                    if (isDark)
+                    {
+                        (topColor, bottomColor, borderColor, sheenColor, textColor) = state.IsPressed
+                            ? (ColorTranslator.FromHtml("#1B1F25"), ColorTranslator.FromHtml("#171A20"), ColorTranslator.FromHtml("#2B313B"), Color.Transparent, ColorTranslator.FromHtml("#E5E7EB"))
+                            : state.IsHovered
+                                ? (ColorTranslator.FromHtml("#2B3038"), ColorTranslator.FromHtml("#232830"), ColorTranslator.FromHtml("#3E4652"), Color.FromArgb(26, 255, 255, 255), Color.White)
+                                : (ColorTranslator.FromHtml("#23272E"), ColorTranslator.FromHtml("#1C2026"), ColorTranslator.FromHtml("#303640"), Color.FromArgb(16, 255, 255, 255), ColorTranslator.FromHtml("#E5E7EB"));
+                    }
+                    else
+                    {
+                        (topColor, bottomColor, borderColor, sheenColor, textColor) = state.IsPressed
+                            ? (ColorTranslator.FromHtml("#F1F5F9"), ColorTranslator.FromHtml("#E2E8F0"), ColorTranslator.FromHtml("#94A3B8"), Color.Transparent, ColorTranslator.FromHtml("#0F172A"))
+                            : state.IsHovered
+                                ? (ColorTranslator.FromHtml("#F8FAFC"), ColorTranslator.FromHtml("#F1F5F9"), ColorTranslator.FromHtml("#94A3B8"), Color.FromArgb(230, 255, 255, 255), ColorTranslator.FromHtml("#0F172A"))
+                                : (ColorTranslator.FromHtml("#FFFFFF"), ColorTranslator.FromHtml("#F8FAFC"), ColorTranslator.FromHtml("#CBD5E1"), Color.FromArgb(210, 255, 255, 255), ColorTranslator.FromHtml("#1E293B"));
+                    }
+                    break;
+            }
+        }
+
+        var rect = new RectangleF(0.5f, 0.5f, button.Width - 1.5f, button.Height - 1.5f);
+        float radius = ThemeSpacing.ButtonCornerRadius;
+
+        using (var path = ModernCardPanel.CreateRoundedPath(rect, radius))
+        {
+            using (var fill = new LinearGradientBrush(
+                new RectangleF(0f, 0f, button.Width, button.Height),
+                topColor,
+                bottomColor,
+                LinearGradientMode.Vertical))
+            {
+                g.FillPath(fill, path);
             }
 
-            using var path = ModernCardPanel.CreateRoundedPath(
-                new RectangleF(0, 0, button.Width, button.Height),
-                radius);
-            button.Region = new Region(path);
-        }
-
-        button.SizeChanged += (_, _) => UpdateRegion();
-        button.HandleCreated += (_, _) => UpdateRegion();
-        UpdateRegion();
-
-        if (drawBorder)
-        {
-            button.Paint += (_, e) =>
+            if (sheenColor.A > 0)
             {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                var rect = new RectangleF(1f, 1f, button.Width - 2.5f, button.Height - 2.5f);
-                using var path = ModernCardPanel.CreateRoundedPath(rect, radius);
-                using var pen = new Pen(ThemePalette.Border, 1f);
-                e.Graphics.DrawPath(pen, path);
-            };
+                var prevClip = g.Clip;
+                g.SetClip(path, CombineMode.Intersect);
+                using var sheenPen = new Pen(sheenColor, 1f);
+                g.DrawLine(sheenPen, rect.Left + 2f, rect.Top + 1f, rect.Right - 2f, rect.Top + 1f);
+                g.Clip = prevClip;
+            }
+
+            using (var borderPen = new Pen(borderColor, 1f))
+            {
+                g.DrawPath(borderPen, path);
+            }
         }
+
+        int yShift = state.IsPressed ? 1 : 0;
+        var svg = button.ImageOptions.SvgImage;
+        string text = button.Text ?? string.Empty;
+        Font font = button.Appearance.Font ?? ThemeTypography.BodyStrong;
+
+        if (svg is not null)
+        {
+            Size iconSize = button.ImageOptions.SvgImageSize.Width > 0 && button.ImageOptions.SvgImageSize.Height > 0
+                ? button.ImageOptions.SvgImageSize
+                : new Size(14, 14);
+
+            using var bmp = SvgBitmap.Create(svg).Render(iconSize, null);
+            if (string.IsNullOrEmpty(text))
+            {
+                int ix = (button.Width - iconSize.Width) / 2;
+                int iy = (button.Height - iconSize.Height) / 2 + yShift;
+                g.DrawImage(bmp, ix, iy, iconSize.Width, iconSize.Height);
+            }
+            else
+            {
+                int gap = 6;
+                var textSize = TextRenderer.MeasureText(
+                    g,
+                    text,
+                    font,
+                    new Size(int.MaxValue, int.MaxValue),
+                    TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                int totalW = iconSize.Width + gap + textSize.Width;
+                int startX = Math.Max(8, (button.Width - totalW) / 2);
+                int iy = (button.Height - iconSize.Height) / 2 + yShift;
+                g.DrawImage(bmp, startX, iy, iconSize.Width, iconSize.Height);
+
+                var textRect = new Rectangle(
+                    startX + iconSize.Width + gap,
+                    yShift,
+                    Math.Max(10, button.Width - (startX + iconSize.Width + gap) - 6),
+                    button.Height);
+                TextRenderer.DrawText(
+                    g,
+                    text,
+                    font,
+                    textRect,
+                    textColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
+        }
+        else if (!string.IsNullOrEmpty(text))
+        {
+            var textRect = new Rectangle(4, yShift, Math.Max(10, button.Width - 8), button.Height);
+            TextRenderer.DrawText(
+                g,
+                text,
+                font,
+                textRect,
+                textColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    private static Color GetEffectiveParentBackColor(Control control)
+    {
+        Control? cursor = control.Parent;
+        while (cursor is not null)
+        {
+            if (cursor is ModernCardPanel)
+            {
+                return ThemePalette.Surface;
+            }
+
+            if (cursor.BackColor != Color.Transparent && cursor.BackColor.A == 255)
+            {
+                return cursor.BackColor;
+            }
+
+            cursor = cursor.Parent;
+        }
+
+        return ThemePalette.PageBackground;
     }
 
     private sealed class GridDeselectMessageFilter : IMessageFilter

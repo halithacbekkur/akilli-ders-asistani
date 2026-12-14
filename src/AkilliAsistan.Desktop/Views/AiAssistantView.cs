@@ -686,7 +686,7 @@ public sealed class AiAssistantView : XtraUserControl
         DesignSystem.StylePrimaryButton(_parseBtn);
         _parseBtn.ImageOptions.SvgImage = SvgIcons.Get("ai-import", p.PrimaryTextOnAccent);
 
-        DesignSystem.StyleSecondaryButton(_removeRowBtn);
+        DesignSystem.StyleDangerButton(_removeRowBtn);
         DesignSystem.StylePrimaryButton(_saveScheduleBtn);
 
         DesignSystem.StyleGrid(_previewGrid, _previewView, highlightFocusedRow: true);

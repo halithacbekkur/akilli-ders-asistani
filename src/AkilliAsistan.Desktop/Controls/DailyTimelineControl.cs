@@ -164,17 +164,23 @@ public sealed class DailyTimelineControl : Control
             int btnW = 104;
             int btnH = 28;
             _quickAttendanceBtnRect = new Rectangle(Width - pad - btnW - 12, calloutY + (calloutHeight - btnH) / 2, btnW, btnH);
-            using (var btnPath = ModernCardPanel.CreateRoundedPath(_quickAttendanceBtnRect, 6f))
-            using (var btnFill = new SolidBrush(p.Primary))
+            bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+            Color btnTop = isDark ? ColorTranslator.FromHtml("#149689") : ColorTranslator.FromHtml("#0F847A");
+            Color btnBottom = isDark ? ColorTranslator.FromHtml("#0D7A70") : ColorTranslator.FromHtml("#0B6B63");
+            Color btnBorder = isDark ? ColorTranslator.FromHtml("#1BB2A3") : ColorTranslator.FromHtml("#0B665E");
+            using (var btnPath = ModernCardPanel.CreateRoundedPath(_quickAttendanceBtnRect, 7f))
+            using (var btnFill = new LinearGradientBrush(_quickAttendanceBtnRect, btnTop, btnBottom, LinearGradientMode.Vertical))
+            using (var btnPen = new Pen(btnBorder, 1f))
             {
                 g.FillPath(btnFill, btnPath);
+                g.DrawPath(btnPen, btnPath);
             }
             TextRenderer.DrawText(
                 g,
                 "Yoklama İşle",
                 ThemeTypography.Caption,
                 _quickAttendanceBtnRect,
-                p.PrimaryTextOnAccent,
+                Color.White,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
             calloutTextW = Math.Max(80, _quickAttendanceBtnRect.X - (pad + 44) - 10);
