@@ -319,7 +319,7 @@ public sealed class MainForm : XtraForm
         _headerRightFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 470,
+            Width = 486,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = new Padding(0, 8, 0, 0)
@@ -389,7 +389,7 @@ public sealed class MainForm : XtraForm
 
         _themeToggleButton = new SimpleButton
         {
-            Width = 112,
+            Width = 118,
             Height = 34,
             Margin = new Padding(0, 0, 10, 0),
             AllowFocus = false

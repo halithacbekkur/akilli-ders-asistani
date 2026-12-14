@@ -297,6 +297,7 @@ public static class ThemeTypography
     public static Font SectionTitle { get; }
     public static Font Body { get; }
     public static Font BodyStrong { get; }
+    public static Font Button { get; }
     public static Font Caption { get; }
     public static Font KpiValue { get; }
 
@@ -334,6 +335,7 @@ public static class ThemeTypography
         SectionTitle = new Font(SemiBoldFamily, 11.5f, SemiBoldFallbackStyle);
         Body = new Font(RegularFamily, 9.5f, FontStyle.Regular);
         BodyStrong = new Font(SemiBoldFamily, 9.5f, SemiBoldFallbackStyle);
+        Button = new Font(SemiBoldFamily, 9f, SemiBoldFallbackStyle);
         Caption = new Font(RegularFamily, 8.5f, FontStyle.Regular);
         KpiValue = new Font(SemiBoldFamily, 20f, SemiBoldFallbackStyle);
     }

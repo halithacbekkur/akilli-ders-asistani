@@ -505,9 +505,7 @@ public static class DesignSystem
         button.Cursor = Cursors.Hand;
         button.Region = null;
 
-        button.Appearance.Font = variant is ButtonVisualVariant.Primary or ButtonVisualVariant.SoftActive
-            ? ThemeTypography.BodyStrong
-            : ThemeTypography.Body;
+        button.Appearance.Font = ThemeTypography.Button;
         button.Appearance.Options.UseFont = true;
 
         var state = ButtonStates.GetOrCreateValue(button);
@@ -672,7 +670,16 @@ public static class DesignSystem
         int yShift = state.IsPressed ? 1 : 0;
         var svg = button.ImageOptions.SvgImage;
         string text = button.Text ?? string.Empty;
-        Font font = button.Appearance.Font ?? ThemeTypography.BodyStrong;
+        Font font = ThemeTypography.Button;
+
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using var textBrush = new SolidBrush(textColor);
+        using var sf = new StringFormat(StringFormat.GenericTypographic)
+        {
+            FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces,
+            Trimming = StringTrimming.EllipsisCharacter,
+            LineAlignment = StringAlignment.Center
+        };
 
         if (svg is not null)
         {
@@ -689,42 +696,27 @@ public static class DesignSystem
             }
             else
             {
-                int gap = 6;
-                var textSize = TextRenderer.MeasureText(
-                    g,
-                    text,
-                    font,
-                    new Size(int.MaxValue, int.MaxValue),
-                    TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-                int totalW = iconSize.Width + gap + textSize.Width;
-                int startX = Math.Max(8, (button.Width - totalW) / 2);
-                int iy = (button.Height - iconSize.Height) / 2 + yShift;
+                const float gap = 6f;
+                SizeF textSize = g.MeasureString(text, font, int.MaxValue, sf);
+                float totalW = iconSize.Width + gap + textSize.Width;
+                float startX = Math.Max(9f, (button.Width - totalW) / 2f);
+                float iy = (button.Height - iconSize.Height) / 2f + yShift;
                 g.DrawImage(bmp, startX, iy, iconSize.Width, iconSize.Height);
 
-                var textRect = new Rectangle(
+                sf.Alignment = StringAlignment.Near;
+                var textRect = new RectangleF(
                     startX + iconSize.Width + gap,
                     yShift,
-                    Math.Max(10, button.Width - (startX + iconSize.Width + gap) - 6),
+                    Math.Max(10f, button.Width - (startX + iconSize.Width + gap) - 7f),
                     button.Height);
-                TextRenderer.DrawText(
-                    g,
-                    text,
-                    font,
-                    textRect,
-                    textColor,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                g.DrawString(text, font, textBrush, textRect, sf);
             }
         }
         else if (!string.IsNullOrEmpty(text))
         {
-            var textRect = new Rectangle(4, yShift, Math.Max(10, button.Width - 8), button.Height);
-            TextRenderer.DrawText(
-                g,
-                text,
-                font,
-                textRect,
-                textColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            sf.Alignment = StringAlignment.Center;
+            var textRect = new RectangleF(6f, yShift, Math.Max(10f, button.Width - 12f), button.Height);
+            g.DrawString(text, font, textBrush, textRect, sf);
         }
     }
 
