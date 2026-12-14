@@ -896,7 +896,13 @@ public sealed class AiAssistantView : XtraUserControl
         }
 
         _activeThreadId = thread.Id;
-        UpdateActiveThreadHighlight();
+        int existingIndex = _recentThreads.FindIndex(t => t.Id == thread.Id);
+        if (existingIndex > 0)
+        {
+            var moved = _recentThreads[existingIndex];
+            _recentThreads.RemoveAt(existingIndex);
+            _recentThreads.Insert(0, moved);
+        }
 
         _history.Clear();
         _chatStack.Controls.Clear();
@@ -918,6 +924,14 @@ public sealed class AiAssistantView : XtraUserControl
         }
 
         _lastUserPrompt = prevUser;
+        if (IsHandleCreated)
+        {
+            BeginInvoke(RebuildRecentChatsList);
+        }
+        else
+        {
+            RebuildRecentChatsList();
+        }
 
         if (_chatStack.Controls.Count > 0)
         {
