@@ -183,26 +183,6 @@ public static class ThemePalette
     [DllImport("user32.dll")]
     private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmFlush();
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out Win32Rect pvAttribute, int cbAttribute);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Win32Rect
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    private static bool _isSwitchingTheme;
-
     /// <summary>
     /// Gizli sayfalarda tema geçişini erteleyip yalnızca görünür olunca anında uygular.
     /// </summary>
@@ -238,39 +218,21 @@ public static class ThemePalette
 
     public static void SetMode(AppThemeMode mode)
     {
-        if (CurrentMode == mode || _isSwitchingTheme)
+        if (CurrentMode == mode)
         {
             return;
         }
 
-        _isSwitchingTheme = true;
         CurrentMode = mode;
         _ = Task.Run(() => SaveMode(mode));
 
         var openForms = new List<Form>();
         foreach (Form form in Application.OpenForms)
         {
-            if (form is not FreezeOverlayForm &&
-                form is { IsDisposed: false, IsHandleCreated: true, Visible: true } &&
-                form.WindowState != FormWindowState.Minimized)
+            if (form is { IsDisposed: false, IsHandleCreated: true, Visible: true })
             {
                 openForms.Add(form);
             }
-        }
-
-        var overlays = new List<FreezeOverlayForm>(openForms.Count);
-        foreach (var form in openForms)
-        {
-            var overlay = FreezeOverlayForm.TryCaptureAndShow(form);
-            if (overlay is not null)
-            {
-                overlays.Add(overlay);
-            }
-        }
-
-        if (overlays.Count > 0)
-        {
-            TryDwmFlush();
         }
 
         foreach (var form in openForms)
@@ -281,7 +243,11 @@ public static class ThemePalette
 
         try
         {
-            DesignSystem.ApplyDevExpressSkin(mode);
+            foreach (var form in openForms)
+            {
+                DesignSystem.ApplyNativeTitleBarTheme(form);
+            }
+
             ThemeChanged?.Invoke(null, EventArgs.Empty);
         }
         finally
@@ -300,184 +266,7 @@ public static class ThemePalette
                     IntPtr.Zero,
                     IntPtr.Zero,
                     RdwErase | RdwFrame | RdwInvalidate | RdwAllChildren | RdwUpdateNow);
-                form.Update();
             }
-
-            void ReleaseOverlays()
-            {
-                foreach (var form in openForms)
-                {
-                    if (!form.IsDisposed && form.IsHandleCreated)
-                    {
-                        RedrawWindow(
-                            form.Handle,
-                            IntPtr.Zero,
-                            IntPtr.Zero,
-                            RdwErase | RdwFrame | RdwInvalidate | RdwAllChildren | RdwUpdateNow);
-                        form.Update();
-                    }
-                }
-
-                TryDwmFlush();
-                foreach (var overlay in overlays)
-                {
-                    if (!overlay.IsDisposed)
-                    {
-                        overlay.Hide();
-                        overlay.Close();
-                        overlay.Dispose();
-                    }
-                }
-
-                _isSwitchingTheme = false;
-            }
-
-            if (overlays.Count > 0 && openForms.Count > 0 && !openForms[0].IsDisposed && openForms[0].IsHandleCreated)
-            {
-                // DevExpress'in kuyruktaki tüm boyama/skin mesajları bittikten sonra overlay'i tek karede kaldır
-                openForms[0].BeginInvoke(() =>
-                {
-                    if (!openForms[0].IsDisposed && openForms[0].IsHandleCreated)
-                    {
-                        openForms[0].BeginInvoke(ReleaseOverlays);
-                    }
-                    else
-                    {
-                        ReleaseOverlays();
-                    }
-                });
-            }
-            else
-            {
-                ReleaseOverlays();
-            }
-        }
-    }
-
-    private static void TryDwmFlush()
-    {
-        try
-        {
-            DwmFlush();
-        }
-        catch
-        {
-            // DWM yoksa sessizce devam et
-        }
-    }
-
-    private sealed class FreezeOverlayForm : Form
-    {
-        private readonly Bitmap _snapshot;
-
-        private FreezeOverlayForm(Bitmap snapshot, Rectangle bounds)
-        {
-            _snapshot = snapshot;
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.Manual;
-            TopMost = true;
-            Bounds = bounds;
-            DoubleBuffered = true;
-            Enabled = false;
-        }
-
-        protected override bool ShowWithoutActivation => true;
-
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                const int wsExNoActivate = 0x08000000;
-                const int wsExToolWindow = 0x00000080;
-                const int wsExTopMost = 0x00000008;
-                var cp = base.CreateParams;
-                cp.ExStyle |= wsExNoActivate | wsExToolWindow | wsExTopMost;
-                return cp;
-            }
-        }
-
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            try
-            {
-                // Windows 11 pencere açılma/kapanma animasyonunu tamamen kapat (tek kare anlık değişim)
-                const int dwmwaTransitionsForceDisabled = 3;
-                int disable = 1;
-                DwmSetWindowAttribute(Handle, dwmwaTransitionsForceDisabled, ref disable, sizeof(int));
-            }
-            catch
-            {
-                // Eski Windows sürümlerinde sessizce devam et
-            }
-        }
-
-        protected override void OnPaintBackground(PaintEventArgs e)
-        {
-            // Arka plan silme titremesini engelle
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            e.Graphics.DrawImageUnscaled(_snapshot, 0, 0);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _snapshot.Dispose();
-            }
-            base.Dispose(disposing);
-        }
-
-        public static FreezeOverlayForm? TryCaptureAndShow(Form target)
-        {
-            try
-            {
-                Rectangle captureRect = GetVisibleWindowBounds(target);
-                if (captureRect.Width < 20 || captureRect.Height < 20)
-                {
-                    return null;
-                }
-
-                var bmp = new Bitmap(captureRect.Width, captureRect.Height);
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.CopyFromScreen(captureRect.Location, Point.Empty, captureRect.Size);
-                }
-
-                var overlay = new FreezeOverlayForm(bmp, captureRect);
-                overlay.Show(target);
-                overlay.Refresh();
-                return overlay;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private static Rectangle GetVisibleWindowBounds(Form target)
-        {
-            var screen = Screen.FromControl(target);
-            if (target.WindowState == FormWindowState.Maximized)
-            {
-                return screen.WorkingArea;
-            }
-
-            const int dwmwaExtendedFrameBounds = 9;
-            if (DwmGetWindowAttribute(target.Handle, dwmwaExtendedFrameBounds, out var rect, Marshal.SizeOf<Win32Rect>()) == 0)
-            {
-                var r = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
-                if (r.Width > 20 && r.Height > 20)
-                {
-                    return Rectangle.Intersect(r, screen.Bounds);
-                }
-            }
-
-            return Rectangle.Intersect(target.Bounds, screen.Bounds);
         }
     }
 

@@ -1063,6 +1063,8 @@ public sealed class AuthForm : XtraForm
             Cursor = Cursors.IBeam;
 
             InnerEdit = new TextEdit();
+            InnerEdit.Properties.LookAndFeel.UseDefaultLookAndFeel = false;
+            InnerEdit.Properties.LookAndFeel.Style = DevExpress.LookAndFeel.LookAndFeelStyle.Flat;
             InnerEdit.Properties.BorderStyle = BorderStyles.NoBorder;
             InnerEdit.Properties.NullValuePrompt = placeholder;
             InnerEdit.Properties.NullValuePromptShowForEmptyValue = true;
