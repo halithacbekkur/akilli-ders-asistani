@@ -183,23 +183,149 @@ public static class ThemePalette
     [DllImport("user32.dll")]
     private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UpdateLayeredWindow(
+        IntPtr hwnd,
+        IntPtr hdcDst,
+        ref Win32Point pptDst,
+        ref Win32Size psize,
+        IntPtr hdcSrc,
+        ref Win32Point pptSrc,
+        int crKey,
+        ref BlendFunction pblend,
+        int dwFlags);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(IntPtr hdc);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hObject);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out Win32Rect pvAttribute, int cbAttribute);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Rect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Point
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Size
+    {
+        public int Width;
+        public int Height;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct BlendFunction
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+    }
+
+    private static bool _isSwitchingTheme;
+
+    /// <summary>
+    /// Gizli sayfalarda tema geçişini erteleyip yalnızca görünür olunca anında uygular.
+    /// </summary>
+    public static void AttachLazyTheme(Control control, Action applyTheme)
+    {
+        AppThemeMode lastApplied = CurrentMode;
+
+        void SyncIfNeeded()
+        {
+            if (control.IsDisposed || lastApplied == CurrentMode)
+            {
+                return;
+            }
+
+            if (control.Visible)
+            {
+                lastApplied = CurrentMode;
+                applyTheme();
+            }
+        }
+
+        void OnThemeChanged(object? sender, EventArgs e) => SyncIfNeeded();
+        void OnVisibleChanged(object? sender, EventArgs e) => SyncIfNeeded();
+
+        ThemeChanged += OnThemeChanged;
+        control.VisibleChanged += OnVisibleChanged;
+        control.Disposed += (_, _) =>
+        {
+            ThemeChanged -= OnThemeChanged;
+            control.VisibleChanged -= OnVisibleChanged;
+        };
+    }
+
     public static void SetMode(AppThemeMode mode)
     {
-        if (CurrentMode == mode)
+        if (CurrentMode == mode || _isSwitchingTheme)
         {
             return;
         }
 
+        _isSwitchingTheme = true;
         CurrentMode = mode;
         _ = Task.Run(() => SaveMode(mode));
 
         var openForms = new List<Form>();
         foreach (Form form in Application.OpenForms)
         {
-            if (form is { IsDisposed: false, IsHandleCreated: true, Visible: true })
+            if (form is { IsDisposed: false, IsHandleCreated: true, Visible: true } &&
+                form.WindowState != FormWindowState.Minimized)
             {
                 openForms.Add(form);
             }
+        }
+
+        var sprites = new List<LayeredFreezeSprite>(openForms.Count);
+        foreach (var form in openForms)
+        {
+            var sprite = LayeredFreezeSprite.TryCaptureAndShow(form);
+            if (sprite is not null)
+            {
+                sprites.Add(sprite);
+            }
+        }
+
+        if (sprites.Count > 0)
+        {
+            TryDwmFlush();
         }
 
         foreach (var form in openForms)
@@ -229,6 +355,193 @@ public static class ThemePalette
                     IntPtr.Zero,
                     IntPtr.Zero,
                     RdwErase | RdwFrame | RdwInvalidate | RdwAllChildren | RdwUpdateNow);
+                form.Update();
+            }
+
+            if (sprites.Count == 0)
+            {
+                _isSwitchingTheme = false;
+            }
+            else
+            {
+                // Win32'de WM_TIMER önceliği WM_PAINT'ten KESİN olarak düşüktür;
+                // tüm WM_PAINT / WM_NCPAINT çizimleri %100 bitmeden bu timer tetiklenmez.
+                var releaseTimer = new System.Windows.Forms.Timer { Interval = 24 };
+                releaseTimer.Tick += (_, _) =>
+                {
+                    releaseTimer.Stop();
+                    releaseTimer.Dispose();
+
+                    foreach (var form in openForms)
+                    {
+                        if (!form.IsDisposed && form.IsHandleCreated)
+                        {
+                            form.Update();
+                        }
+                    }
+
+                    TryDwmFlush();
+                    foreach (var sprite in sprites)
+                    {
+                        sprite.Dispose();
+                    }
+
+                    _isSwitchingTheme = false;
+                };
+                releaseTimer.Start();
+            }
+        }
+    }
+
+    private static void TryDwmFlush()
+    {
+        try
+        {
+            DwmFlush();
+        }
+        catch
+        {
+            // DWM yoksa sessizce devam et
+        }
+    }
+
+    /// <summary>
+    /// Saf Win32 WS_EX_LAYERED GPU sprite katmanı.
+    /// Form sınıfı kullanmadığı için Windows 11 açılma/kapanma animasyonu üretmez, odak çalmaz ve tek karede yok olur.
+    /// </summary>
+    private sealed class LayeredFreezeSprite : NativeWindow, IDisposable
+    {
+        private bool _disposed;
+
+        private LayeredFreezeSprite()
+        {
+        }
+
+        public static LayeredFreezeSprite? TryCaptureAndShow(Form target)
+        {
+            try
+            {
+                Rectangle captureRect = GetVisibleWindowBounds(target);
+                if (captureRect.Width < 20 || captureRect.Height < 20)
+                {
+                    return null;
+                }
+
+                using var bmp = new Bitmap(captureRect.Width, captureRect.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.CopyFromScreen(captureRect.Location, Point.Empty, captureRect.Size, CopyPixelOperation.SourceCopy);
+                }
+
+                var sprite = new LayeredFreezeSprite();
+                const int wsPopup = unchecked((int)0x80000000);
+                const int wsExLayered = 0x00080000;
+                const int wsExTopMost = 0x00000008;
+                const int wsExNoActivate = 0x08000000;
+                const int wsExToolWindow = 0x00000080;
+                const int wsExTransparent = 0x00000020;
+
+                var cp = new CreateParams
+                {
+                    X = captureRect.X,
+                    Y = captureRect.Y,
+                    Width = captureRect.Width,
+                    Height = captureRect.Height,
+                    Style = wsPopup,
+                    ExStyle = wsExLayered | wsExTopMost | wsExNoActivate | wsExToolWindow | wsExTransparent
+                };
+
+                sprite.CreateHandle(cp);
+                if (sprite.Handle == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    const int dwmwaTransitionsForceDisabled = 3;
+                    int disable = 1;
+                    DwmSetWindowAttribute(sprite.Handle, dwmwaTransitionsForceDisabled, ref disable, sizeof(int));
+                }
+                catch
+                {
+                    // Eski Windows sürümlerinde yoksay
+                }
+
+                IntPtr screenDc = GetDC(IntPtr.Zero);
+                IntPtr memDc = CreateCompatibleDC(screenDc);
+                IntPtr hBitmap = bmp.GetHbitmap();
+                IntPtr oldBitmap = SelectObject(memDc, hBitmap);
+                try
+                {
+                    var dstPt = new Win32Point { X = captureRect.X, Y = captureRect.Y };
+                    var srcPt = new Win32Point { X = 0, Y = 0 };
+                    var size = new Win32Size { Width = captureRect.Width, Height = captureRect.Height };
+                    var blend = new BlendFunction
+                    {
+                        BlendOp = 0, // AC_SRC_OVER
+                        BlendFlags = 0,
+                        SourceConstantAlpha = 255,
+                        AlphaFormat = 0 // Tam opak (CopyFromScreen alfa baytından bağımsız)
+                    };
+
+                    const int ulwAlpha = 0x00000002;
+                    if (!UpdateLayeredWindow(sprite.Handle, screenDc, ref dstPt, ref size, memDc, ref srcPt, 0, ref blend, ulwAlpha))
+                    {
+                        sprite.Dispose();
+                        return null;
+                    }
+                }
+                finally
+                {
+                    SelectObject(memDc, oldBitmap);
+                    DeleteObject(hBitmap);
+                    DeleteDC(memDc);
+                    ReleaseDC(IntPtr.Zero, screenDc);
+                }
+
+                const int swShowNoActivate = 4;
+                ShowWindow(sprite.Handle, swShowNoActivate);
+                return sprite;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static Rectangle GetVisibleWindowBounds(Form target)
+        {
+            var screen = Screen.FromControl(target);
+            if (target.WindowState == FormWindowState.Maximized)
+            {
+                return screen.WorkingArea;
+            }
+
+            const int dwmwaExtendedFrameBounds = 9;
+            if (DwmGetWindowAttribute(target.Handle, dwmwaExtendedFrameBounds, out var rect, Marshal.SizeOf<Win32Rect>()) == 0)
+            {
+                var r = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+                if (r.Width > 20 && r.Height > 20)
+                {
+                    return Rectangle.Intersect(r, screen.Bounds);
+                }
+            }
+
+            return Rectangle.Intersect(target.Bounds, screen.Bounds);
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (Handle != IntPtr.Zero)
+            {
+                DestroyHandle();
             }
         }
     }
