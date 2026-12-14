@@ -183,6 +183,42 @@ public static class ThemePalette
     [DllImport("user32.dll")]
     private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
+
+    /// <summary>
+    /// Gizli sayfalarda tema geçişini erteleyip yalnızca görünür olunca anında uygular.
+    /// </summary>
+    public static void AttachLazyTheme(Control control, Action applyTheme)
+    {
+        AppThemeMode lastApplied = CurrentMode;
+
+        void SyncIfNeeded()
+        {
+            if (control.IsDisposed || lastApplied == CurrentMode)
+            {
+                return;
+            }
+
+            if (control.Visible)
+            {
+                lastApplied = CurrentMode;
+                applyTheme();
+            }
+        }
+
+        void OnThemeChanged(object? sender, EventArgs e) => SyncIfNeeded();
+        void OnVisibleChanged(object? sender, EventArgs e) => SyncIfNeeded();
+
+        ThemeChanged += OnThemeChanged;
+        control.VisibleChanged += OnVisibleChanged;
+        control.Disposed += (_, _) =>
+        {
+            ThemeChanged -= OnThemeChanged;
+            control.VisibleChanged -= OnVisibleChanged;
+        };
+    }
+
     public static void SetMode(AppThemeMode mode)
     {
         if (CurrentMode == mode)
@@ -196,10 +232,27 @@ public static class ThemePalette
         var openForms = new List<Form>();
         foreach (Form form in Application.OpenForms)
         {
-            if (form is { IsDisposed: false, IsHandleCreated: true, Visible: true })
+            if (form is not FreezeOverlayForm &&
+                form is { IsDisposed: false, IsHandleCreated: true, Visible: true } &&
+                form.WindowState != FormWindowState.Minimized)
             {
                 openForms.Add(form);
             }
+        }
+
+        var overlays = new List<FreezeOverlayForm>(openForms.Count);
+        foreach (var form in openForms)
+        {
+            var overlay = FreezeOverlayForm.TryCaptureAndShow(form);
+            if (overlay is not null)
+            {
+                overlays.Add(overlay);
+            }
+        }
+
+        if (overlays.Count > 0)
+        {
+            TryDwmFlush();
         }
 
         foreach (var form in openForms)
@@ -229,6 +282,106 @@ public static class ThemePalette
                     IntPtr.Zero,
                     IntPtr.Zero,
                     RdwErase | RdwFrame | RdwInvalidate | RdwAllChildren | RdwUpdateNow);
+                form.Update();
+            }
+
+            if (overlays.Count > 0)
+            {
+                TryDwmFlush();
+                foreach (var overlay in overlays)
+                {
+                    overlay.Close();
+                    overlay.Dispose();
+                }
+            }
+        }
+    }
+
+    private static void TryDwmFlush()
+    {
+        try
+        {
+            DwmFlush();
+        }
+        catch
+        {
+            // DWM yoksa sessizce devam et
+        }
+    }
+
+    private sealed class FreezeOverlayForm : Form
+    {
+        private readonly Bitmap _snapshot;
+
+        private FreezeOverlayForm(Bitmap snapshot, Rectangle bounds)
+        {
+            _snapshot = snapshot;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = bounds;
+            DoubleBuffered = true;
+            Enabled = false;
+        }
+
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                const int wsExNoActivate = 0x08000000;
+                const int wsExToolWindow = 0x00000080;
+                var cp = base.CreateParams;
+                cp.ExStyle |= wsExNoActivate | wsExToolWindow;
+                return cp;
+            }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            // Arka plan silme titremesini engelle
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.DrawImageUnscaled(_snapshot, 0, 0);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _snapshot.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        public static FreezeOverlayForm? TryCaptureAndShow(Form target)
+        {
+            try
+            {
+                var screenBounds = Screen.FromControl(target).Bounds;
+                var captureRect = Rectangle.Intersect(target.Bounds, screenBounds);
+                if (captureRect.Width < 20 || captureRect.Height < 20)
+                {
+                    return null;
+                }
+
+                var bmp = new Bitmap(captureRect.Width, captureRect.Height);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.CopyFromScreen(captureRect.Location, Point.Empty, captureRect.Size);
+                }
+
+                var overlay = new FreezeOverlayForm(bmp, captureRect);
+                overlay.Show(target);
+                overlay.Refresh();
+                return overlay;
+            }
+            catch
+            {
+                return null;
             }
         }
     }

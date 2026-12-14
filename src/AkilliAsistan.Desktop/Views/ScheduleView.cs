@@ -120,19 +120,8 @@ public sealed class ScheduleView : XtraUserControl
 
         SetViewMode(listMode: false);
         ApplyTheme();
-        ThemePalette.ThemeChanged += OnThemeChanged;
+        ThemePalette.AttachLazyTheme(this, ApplyTheme);
     }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            ThemePalette.ThemeChanged -= OnThemeChanged;
-        }
-        base.Dispose(disposing);
-    }
-
-    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
 
     private void ApplyTheme()
     {

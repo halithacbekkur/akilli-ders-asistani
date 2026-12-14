@@ -101,16 +101,8 @@ public sealed class AssignmentsView : XtraUserControl
         Controls.Add(_toolbarPanel);
 
         ApplyTheme();
-        ThemePalette.ThemeChanged += OnThemeChanged;
+        ThemePalette.AttachLazyTheme(this, ApplyTheme);
     }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) ThemePalette.ThemeChanged -= OnThemeChanged;
-        base.Dispose(disposing);
-    }
-
-    private void OnThemeChanged(object? sender, EventArgs e) => ApplyTheme();
 
     private void ApplyTheme()
     {

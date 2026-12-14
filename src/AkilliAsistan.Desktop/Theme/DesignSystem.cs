@@ -366,10 +366,7 @@ public static class DesignSystem
     public static void StyleSidebar(AccordionControl accordion)
     {
         var p = ThemePalette.Current;
-        accordion.LookAndFeel.UseDefaultLookAndFeel = false;
-        accordion.LookAndFeel.SetSkinStyle(
-            SkinStyle.WXI,
-            ThemePalette.CurrentMode == AppThemeMode.Dark ? SkinSvgPalette.WXI.Darkness : SkinSvgPalette.WXI.Default);
+        accordion.LookAndFeel.UseDefaultLookAndFeel = true;
         accordion.Width = ThemeSpacing.SidebarWidth;
         accordion.ViewType = AccordionControlViewType.Standard;
         accordion.AllowItemSelection = true;
