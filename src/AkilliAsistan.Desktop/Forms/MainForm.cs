@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using AkilliAsistan.Core.Enums;
@@ -34,6 +35,7 @@ public sealed class MainForm : XtraForm
     private readonly INotificationCoordinator? _notificationCoordinator;
     private readonly IAttendanceService? _attendanceService;
     private readonly IScheduleService? _scheduleService;
+    private readonly IAcademicReportPdfService? _reportPdfService;
 
     private int _pendingBellCount;
     private bool _forceExit;
@@ -58,6 +60,7 @@ public sealed class MainForm : XtraForm
     private readonly LabelControl _pageSubtitleLabel;
     private readonly FlowLayoutPanel _headerRightFlow;
     private readonly Panel _dateChip;
+    private readonly SimpleButton _exportPdfButton;
     private readonly ThemeSegmentSwitch _themeSwitch;
     private readonly Panel _bellPanel;
 
@@ -83,7 +86,8 @@ public sealed class MainForm : XtraForm
         DesktopNotificationChannel desktopChannel,
         INotificationCoordinator? notificationCoordinator = null,
         IAttendanceService? attendanceService = null,
-        IScheduleService? scheduleService = null)
+        IScheduleService? scheduleService = null,
+        IAcademicReportPdfService? reportPdfService = null)
     {
         _dashboardView = dashboardView;
         _coursesView = coursesView;
@@ -98,6 +102,7 @@ public sealed class MainForm : XtraForm
         _notificationCoordinator = notificationCoordinator;
         _attendanceService = attendanceService;
         _scheduleService = scheduleService;
+        _reportPdfService = reportPdfService;
 
         Text = "Akıllı Asistan — Ders ve Devamsızlık";
         MinimumSize = new Size(1120, 720);
@@ -336,11 +341,11 @@ public sealed class MainForm : XtraForm
         _titleStack.Controls.Add(_pageTitleLabel, 0, 0);
         _titleStack.Controls.Add(_pageSubtitleLabel, 0, 1);
 
-        // Üst Sağ Araçlar: Bildirim Zili, Tema Değiştirici, Tarih (Tekil profil avatarı sol altta)
+        // Üst Sağ Araçlar: Bildirim Zili, Tema Değiştirici, PDF Rapor, Tarih (Tekil profil avatarı sol altta)
         _headerRightFlow = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 380,
+            Width = 510,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = new Padding(0, 8, 0, 0)
@@ -382,6 +387,17 @@ public sealed class MainForm : XtraForm
             Margin = new Padding(0, 1, 10, 0)
         };
 
+        _exportPdfButton = new SimpleButton
+        {
+            Text = "PDF Rapor",
+            Width = 114,
+            Height = 32,
+            Margin = new Padding(0, 1, 10, 0),
+            AllowFocus = false
+        };
+        _exportPdfButton.ImageOptions.SvgImageSize = new Size(14, 14);
+        _exportPdfButton.Click += async (_, _) => await ExportAcademicReportPdfAsync();
+
         _dateChip = new Panel
         {
             Width = 212,
@@ -408,6 +424,7 @@ public sealed class MainForm : XtraForm
 
         _headerRightFlow.Controls.Add(_bellPanel);
         _headerRightFlow.Controls.Add(_themeSwitch);
+        _headerRightFlow.Controls.Add(_exportPdfButton);
         _headerRightFlow.Controls.Add(_dateChip);
 
         _headerPanel.Controls.Add(_titleStack);
@@ -461,6 +478,7 @@ public sealed class MainForm : XtraForm
         };
         _settingsView.SettingsUpdated += async (_, _) => await RefreshAllModulesAsync();
         _settingsView.TestNotificationRequested += (_, _) => ShowDemoNotification();
+        _settingsView.ExportPdfRequested += async (_, _) => await ExportAcademicReportPdfAsync();
         _settingsView.LogoutRequested += (_, _) => PerformLogout();
 
         UserProfilePrefsStore.ProfilePrefsChanged += OnProfilePrefsChanged;
@@ -527,7 +545,72 @@ public sealed class MainForm : XtraForm
         Close();
     }
 
-    private async Task RefreshAllModulesAsync()
+    private async Task ExportAcademicReportPdfAsync()
+    {
+        if (!_session.IsAuthenticated || _reportPdfService is null)
+        {
+            XtraMessageBox.Show(
+                this,
+                "PDF raporu oluşturmak için aktif veritabanı bağlantısı ve oturum gereklidir.",
+                "PDF Rapor",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Akademik Durum Raporunu PDF Olarak Kaydet",
+            Filter = "PDF Belgesi (*.pdf)|*.pdf",
+            DefaultExt = "pdf",
+            AddExtension = true,
+            FileName = $"Akademik_Durum_Raporu_{DateTime.Now:yyyyMMdd_HHmm}.pdf"
+        };
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            _exportPdfButton.Enabled = false;
+            Cursor = Cursors.WaitCursor;
+
+            string savedPath = await _reportPdfService.ExportToFileAsync(
+                _session.CurrentUserId!.Value,
+                DateTime.Now,
+                dialog.FileName);
+
+            var openChoice = XtraMessageBox.Show(
+                this,
+                $"Akademik durum raporunuz başarıyla oluşturuldu:\n{savedPath}\n\nPDF belgesini şimdi açmak ister misiniz?",
+                "PDF Rapor Oluşturuldu",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Information);
+
+            if (openChoice == DialogResult.Yes)
+            {
+                Process.Start(new ProcessStartInfo(savedPath) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            XtraMessageBox.Show(
+                this,
+                $"PDF raporu oluşturulurken bir hata oluştu:\n{ex.Message}",
+                "PDF Dışa Aktarma Hatası",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+            _exportPdfButton.Enabled = true;
+        }
+    }
+
+    internal async Task RefreshAllModulesAsync()
     {
         var now = DateTime.Now;
         await _dashboardView.RefreshDataAsync(now);
@@ -678,6 +761,9 @@ public sealed class MainForm : XtraForm
         _pageSubtitleLabel.Appearance.ForeColor = p.TextSecondary;
 
         DesignSystem.StyleSidebar(_sidebar);
+        DesignSystem.StyleSecondaryButton(_exportPdfButton);
+        _exportPdfButton.Height = 32;
+        _exportPdfButton.ImageOptions.SvgImage = SvgIcons.Get("file-pdf", p.Primary);
         _themeSwitch.Invalidate();
 
         RefreshSidebarIcons();
@@ -794,7 +880,7 @@ public sealed class MainForm : XtraForm
         }
     }
 
-    private void NavigateTo(string key)
+    internal void NavigateTo(string key)
     {
         if (key is "exams" or "assignments")
         {

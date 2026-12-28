@@ -29,11 +29,13 @@ public sealed class SettingsView : XtraUserControl
     private readonly LabelControl _themeInfo;
     private readonly SimpleButton _darkThemeBtn;
     private readonly SimpleButton _lightThemeBtn;
+    private readonly SimpleButton _exportPdfBtn;
     private readonly SimpleButton _logoutBtn;
 
     public event EventHandler? SettingsUpdated;
     public event EventHandler? LogoutRequested;
     public event EventHandler? TestNotificationRequested;
+    public event EventHandler? ExportPdfRequested;
 
     public SettingsView(IUserSession session, IAuthService? authService = null)
     {
@@ -144,7 +146,7 @@ public sealed class SettingsView : XtraUserControl
         var btnPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 96,
+            Height = 132,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
             Padding = new Padding(0, 10, 0, 0)
@@ -156,11 +158,16 @@ public sealed class SettingsView : XtraUserControl
         _lightThemeBtn = new SimpleButton { Text = "Sıcak Kağıt (Açık)", Width = 152, Margin = new Padding(0, 0, 8, 8), AllowFocus = false };
         _lightThemeBtn.Click += (_, _) => ThemePalette.SetMode(AppThemeMode.Light);
 
+        _exportPdfBtn = new SimpleButton { Text = "PDF Rapor İndir", Width = 160, Margin = new Padding(0, 0, 8, 8), AllowFocus = false };
+        _exportPdfBtn.ImageOptions.SvgImageSize = new Size(14, 14);
+        _exportPdfBtn.Click += (_, _) => ExportPdfRequested?.Invoke(this, EventArgs.Empty);
+
         _logoutBtn = new SimpleButton { Text = "Oturumu Kapat", Width = 132, Margin = new Padding(0, 0, 0, 8), AllowFocus = false };
         _logoutBtn.Click += (_, _) => LogoutRequested?.Invoke(this, EventArgs.Empty);
 
         btnPanel.Controls.Add(_darkThemeBtn);
         btnPanel.Controls.Add(_lightThemeBtn);
+        btnPanel.Controls.Add(_exportPdfBtn);
         btnPanel.Controls.Add(_logoutBtn);
 
         appBody.Controls.Add(btnPanel);
@@ -204,6 +211,8 @@ public sealed class SettingsView : XtraUserControl
         StyleThemeOptionButton(_darkThemeBtn, isSelected: isDark);
         StyleThemeOptionButton(_lightThemeBtn, isSelected: !isDark);
 
+        DesignSystem.StylePrimaryButton(_exportPdfBtn);
+        _exportPdfBtn.ImageOptions.SvgImage = SvgIcons.Get("file-pdf", Color.White);
         DesignSystem.StyleDangerButton(_logoutBtn);
     }
 

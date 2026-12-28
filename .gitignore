@@ -36,6 +36,7 @@ secrets.json
 # Course PDF / Local files
 foy09.pdf
 stitch_tasarim/
+installer/publish/
 
 # OS / IDE
 .DS_Store

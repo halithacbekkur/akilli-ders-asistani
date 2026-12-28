@@ -1,0 +1,21 @@
+﻿Akıllı Ders ve Devamsızlık Asistanı — Kurulum Sonrası Yapılandırma Notu
+=======================================================================
+
+Güvenlik gereği kurulum paketi içinde canlı veritabanı bağlantı dizesi veya
+Gemini API anahtarı bulunmamaktadır.
+
+Uygulamayı kendi Neon PostgreSQL veritabanınıza bağlamak için iki yöntemden
+birini kullanabilirsiniz:
+
+Yöntem 1 — appsettings.json (Önerilen):
+  1. Bu klasördeki "appsettings.example.json" dosyasını kopyalayıp adını
+     "appsettings.json" yapın.
+  2. "ConnectionStrings:DefaultConnection" alanına Neon PostgreSQL bağlantı
+     dizenizi, isteğe bağlı olarak "Gemini:ApiKey" alanına Gemini API
+     anahtarınızı yazın.
+
+Yöntem 2 — Windows Ortam Değişkenleri:
+  - DATABASE_URL    = postgresql://kullanici:parola@host/veritabani?sslmode=require
+  - GEMINI_API_KEY  = (isteğe bağlı, AI Asistan modülü için)
+
+Gereksinim: Windows 10/11 (64-bit) ve .NET 10 Desktop Runtime.

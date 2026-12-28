@@ -19,6 +19,8 @@ public static class ServiceRegistration
     public static ServiceProvider BuildServiceProvider()
     {
         var configuration = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
             .AddUserSecrets<MainForm>(optional: true)
             .AddEnvironmentVariables()
             .Build();
@@ -43,6 +45,7 @@ public static class ServiceRegistration
             services.AddScoped<IExamService, ExamService>();
             services.AddScoped<IAssignmentService, AssignmentService>();
             services.AddScoped<IDashboardService, DashboardService>();
+            services.AddScoped<IAcademicReportPdfService, AcademicReportPdfService>();
             services.AddScoped<INotificationCoordinator, NotificationCoordinator>();
 
             string? initialGeminiKey = configuration["Gemini:ApiKey"]

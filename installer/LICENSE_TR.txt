@@ -1,0 +1,21 @@
+﻿AKILLI DERS VE DEVAMSIZLIK ASİSTANI (v1.0.0)
+Fırat Üniversitesi — Teknoloji Fakültesi — Yazılım Mühendisliği Bölümü
+YMH219 Nesne Tabanlı Programlama Dönem Projesi
+
+Geliştirici : Halid HACBEKKUR (250541608)
+Yürütücüler : Dr. Öğr. Üyesi V. Cem BAYDOĞAN, Arş. Gör. Beyzanur DURMUŞ
+
+KURULUM VE GÜVENLİK BİLGİLENDİRMESİ
+-----------------------------------
+1. Bu kurulum paketi .NET 10 Windows Forms, DevExpress 26.1.7, Entity Framework Core
+   ve QuestPDF bileşenlerini içeren masaüstü uygulamasını bilgisayarınıza kurar.
+
+2. GİZLİLİK VE GÜVENLİK: Bu kurulum dosyasının içerisinde hiçbir veritabanı parolası,
+   bağlantı dizesi veya yapay zekâ (Gemini) API anahtarı gömülü DEĞİLDİR.
+
+3. Kurulum sonrasında veritabanı ve isteğe bağlı yapay zekâ bağlantısı için kurulum
+   klasöründeki "appsettings.example.json" dosyasını "appsettings.json" olarak
+   kopyalayabilir ya da "DATABASE_URL" / "GEMINI_API_KEY" ortam değişkenlerini
+   tanımlayabilirsiniz.
+
+4. Eğitim ve akademik değerlendirme amaçlıdır.

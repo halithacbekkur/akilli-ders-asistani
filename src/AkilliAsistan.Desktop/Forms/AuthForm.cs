@@ -784,7 +784,7 @@ public sealed class AuthForm : XtraForm
         }
     }
 
-    private void SetMode(bool registerMode)
+    internal void SetMode(bool registerMode)
     {
         _isRegisterMode = registerMode;
         _errorLabel.Visible = false;
