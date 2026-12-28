@@ -102,22 +102,26 @@ public static class DesignSystem
             && view.OptionsSelection.EnableAppearanceFocusedRow
             && view.FocusedRowHandle >= 0;
 
-        grid.LookAndFeel.UseDefaultLookAndFeel = true;
+        if (!alreadyRegistered)
+        {
+            grid.LookAndFeel.UseDefaultLookAndFeel = true;
 
-        view.BorderStyle = BorderStyles.NoBorder;
-        view.OptionsView.ShowGroupPanel = false;
-        view.OptionsView.ShowIndicator = false;
-        view.OptionsView.ShowVerticalLines = DefaultBoolean.False;
-        view.OptionsView.ShowHorizontalLines = DefaultBoolean.True;
-        view.OptionsView.EnableAppearanceEvenRow = false;
-        view.OptionsBehavior.Editable = false;
-        view.OptionsSelection.EnableAppearanceFocusedCell = false;
+            view.BorderStyle = BorderStyles.NoBorder;
+            view.OptionsView.ShowGroupPanel = false;
+            view.OptionsView.ShowIndicator = false;
+            view.OptionsView.ShowVerticalLines = DefaultBoolean.False;
+            view.OptionsView.ShowHorizontalLines = DefaultBoolean.True;
+            view.OptionsView.EnableAppearanceEvenRow = false;
+            view.OptionsBehavior.Editable = false;
+            view.OptionsSelection.EnableAppearanceFocusedCell = false;
+            view.FocusRectStyle = DrawFocusRectStyle.None;
+
+            view.RowHeight = ThemeSpacing.GridRowHeight;
+            view.ColumnPanelRowHeight = ThemeSpacing.GridHeaderHeight;
+            view.UserCellPadding = new Padding(8, 0, 8, 0);
+        }
+
         view.OptionsSelection.EnableAppearanceFocusedRow = keepSelection;
-        view.FocusRectStyle = DrawFocusRectStyle.None;
-
-        view.RowHeight = ThemeSpacing.GridRowHeight;
-        view.ColumnPanelRowHeight = ThemeSpacing.GridHeaderHeight;
-        view.UserCellPadding = new Padding(8, 0, 8, 0);
 
         view.Appearance.HorzLine.BackColor = ThemePalette.Border;
         view.Appearance.HorzLine.Options.UseBackColor = true;
@@ -366,10 +370,10 @@ public static class DesignSystem
     public static void StyleSidebar(AccordionControl accordion)
     {
         var p = ThemePalette.Current;
-        accordion.LookAndFeel.UseDefaultLookAndFeel = false;
-        accordion.LookAndFeel.SetSkinStyle(
-            SkinStyle.WXI,
-            ThemePalette.CurrentMode == AppThemeMode.Dark ? SkinSvgPalette.WXI.Darkness : SkinSvgPalette.WXI.Default);
+        if (!accordion.LookAndFeel.UseDefaultLookAndFeel)
+        {
+            accordion.LookAndFeel.UseDefaultLookAndFeel = true;
+        }
         accordion.Width = ThemeSpacing.SidebarWidth;
         accordion.ViewType = AccordionControlViewType.Standard;
         accordion.AllowItemSelection = true;

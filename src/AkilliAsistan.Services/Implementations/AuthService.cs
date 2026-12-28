@@ -115,6 +115,54 @@ public sealed class AuthService : IAuthService
         return MapProfile(user);
     }
 
+    public async Task<UserProfileDto> UpdateFullNameAsync(
+        int userId,
+        string fullName,
+        CancellationToken cancellationToken = default)
+    {
+        var trimmed = fullName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmed) || trimmed.Length < 2)
+        {
+            throw new ValidationException("Ad soyad en az 2 karakter olmalıdır.");
+        }
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("Kullanıcı hesabı bulunamadı.");
+
+        user.FullName = trimmed;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return MapProfile(user);
+    }
+
+    public async Task ChangePasswordAsync(
+        int userId,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(currentPassword))
+        {
+            throw new ValidationException("Mevcut şifrenizi girmelisiniz.");
+        }
+
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
+        {
+            throw new ValidationException("Yeni şifre en az 8 karakter olmalıdır.");
+        }
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("Kullanıcı hesabı bulunamadı.");
+
+        if (!BCrypt.Net.BCrypt.Verify(currentPassword, user.PasswordHash))
+        {
+            throw new ValidationException("Mevcut şifre hatalı.");
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword, workFactor: 12);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
     private static bool IsValidEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -134,5 +182,5 @@ public sealed class AuthService : IAuthService
     }
 
     private static UserProfileDto MapProfile(User user)
-        => new(user.Id, user.FullName, user.Email, user.DefaultReminderMinutes);
+        => new(user.Id, user.FullName, user.Email, user.DefaultReminderMinutes, user.CreatedAt);
 }
