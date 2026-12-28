@@ -18,7 +18,7 @@ Fırat Üniversitesi Teknoloji Fakültesi Yazılım Mühendisliği Bölümü **Y
 - **PDF Raporlama:** QuestPDF 2026.9.2 (Community)
 - **Yapay Zekâ:** Google Gemini API (`gemini-flash-lite-latest`)
 - **Güvenlik:** BCrypt.Net-Next, Windows DPAPI (`RememberMeStore`), .NET User Secrets
-- **Test:** xUnit (**38/38** geçen test)
+- **Test:** xUnit (**43/43** geçen birim, güvenlik ve kenar-durum testi)
 - **Kurulum Paketi:** Inno Setup 6.7.3 (LZMA2 sıkıştırmalı Windows Setup `.exe`)
 
 ## Katmanlı Mimari
@@ -27,7 +27,7 @@ Fırat Üniversitesi Teknoloji Fakültesi Yazılım Mühendisliği Bölümü **Y
 - `src/AkilliAsistan.Data` — `AppDbContext`, EF Core Fluent API konfigürasyonları, migration'lar ve generic repository
 - `src/AkilliAsistan.Services` — İş kuralları, `AbsenceCalculator`, `AcademicReportPdfService`, `GeminiAiService`, `NotificationCoordinator` ve DTO'lar
 - `src/AkilliAsistan.Desktop` — DevExpress WXI tabanlı Windows Forms arayüzü (11 ekran, sistem tepsisi, tek tık PDF dışa aktarma, Profilim sayfası)
-- `tests/AkilliAsistan.Tests` — Birim ve entegrasyon testleri (**38/38** passed)
+- `tests/AkilliAsistan.Tests` — Birim, çok kullanıcılı izolasyon ve kenar-durum testleri (**43/43** passed)
 
 ## Teslim Çıktıları
 

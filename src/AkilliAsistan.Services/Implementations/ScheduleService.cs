@@ -54,7 +54,7 @@ public sealed class ScheduleService : IScheduleService
         CreateScheduleSlotRequest request,
         CancellationToken cancellationToken = default)
     {
-        ValidateSlotInput(request.StartTime, request.EndTime, request.ReminderMinutesBefore);
+        ValidateSlotInput(request.StartTime, request.EndTime, request.Classroom, request.ReminderMinutesBefore);
 
         var course = await _db.Courses
             .Include(c => c.User)
@@ -85,7 +85,7 @@ public sealed class ScheduleService : IScheduleService
         UpdateScheduleSlotRequest request,
         CancellationToken cancellationToken = default)
     {
-        ValidateSlotInput(request.StartTime, request.EndTime, request.ReminderMinutesBefore);
+        ValidateSlotInput(request.StartTime, request.EndTime, request.Classroom, request.ReminderMinutesBefore);
 
         var slot = await _db.ScheduleSlots
             .Include(s => s.Course)
@@ -151,7 +151,7 @@ public sealed class ScheduleService : IScheduleService
         }
     }
 
-    private static void ValidateSlotInput(TimeOnly startTime, TimeOnly endTime, int? reminderMinutesBefore)
+    private static void ValidateSlotInput(TimeOnly startTime, TimeOnly endTime, string? classroom, int? reminderMinutesBefore)
     {
         var errors = new List<string>();
         if (endTime <= startTime)
@@ -159,9 +159,14 @@ public sealed class ScheduleService : IScheduleService
             errors.Add("Bitiş saati başlangıç saatinden sonra olmalıdır.");
         }
 
-        if (reminderMinutesBefore.HasValue && reminderMinutesBefore.Value < 0)
+        if (!string.IsNullOrWhiteSpace(classroom) && classroom.Trim().Length > 80)
         {
-            errors.Add("Hatırlatma süresi negatif olamaz.");
+            errors.Add("Derslik bilgisi en fazla 80 karakter olabilir.");
+        }
+
+        if (reminderMinutesBefore.HasValue && (reminderMinutesBefore.Value < 0 || reminderMinutesBefore.Value > 240))
+        {
+            errors.Add("Hatırlatma süresi 0 ile 240 dakika arasında olmalıdır.");
         }
 
         if (errors.Count > 0)

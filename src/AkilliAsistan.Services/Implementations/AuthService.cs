@@ -27,10 +27,18 @@ public sealed class AuthService : IAuthService
         {
             errors.Add("Ad soyad alanı boş bırakılamaz.");
         }
+        else if (fullName.Length > 100)
+        {
+            errors.Add("Ad soyad en fazla 100 karakter olabilir.");
+        }
 
         if (!IsValidEmail(email))
         {
             errors.Add("Geçerli bir e-posta adresi giriniz.");
+        }
+        else if (email.Length > 150)
+        {
+            errors.Add("E-posta adresi en fazla 150 karakter olabilir.");
         }
 
         if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
@@ -38,9 +46,9 @@ public sealed class AuthService : IAuthService
             errors.Add("Şifre en az 8 karakter olmalıdır.");
         }
 
-        if (request.DefaultReminderMinutes < 0)
+        if (request.DefaultReminderMinutes < 0 || request.DefaultReminderMinutes > 240)
         {
-            errors.Add("Varsayılan hatırlatma süresi negatif olamaz.");
+            errors.Add("Varsayılan hatırlatma süresi 0 ile 240 dakika arasında olmalıdır.");
         }
 
         if (errors.Count > 0)
@@ -101,9 +109,9 @@ public sealed class AuthService : IAuthService
         int defaultReminderMinutes,
         CancellationToken cancellationToken = default)
     {
-        if (defaultReminderMinutes < 0)
+        if (defaultReminderMinutes < 0 || defaultReminderMinutes > 240)
         {
-            throw new ValidationException("Varsayılan hatırlatma süresi negatif olamaz.");
+            throw new ValidationException("Varsayılan hatırlatma süresi 0 ile 240 dakika arasında olmalıdır.");
         }
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
@@ -124,6 +132,10 @@ public sealed class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(trimmed) || trimmed.Length < 2)
         {
             throw new ValidationException("Ad soyad en az 2 karakter olmalıdır.");
+        }
+        if (trimmed.Length > 100)
+        {
+            throw new ValidationException("Ad soyad en fazla 100 karakter olabilir.");
         }
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)

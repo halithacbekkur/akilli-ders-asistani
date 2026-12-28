@@ -58,7 +58,7 @@ public sealed class AcademicReportPdfService : IAcademicReportPdfService
         var courses = await _courseService.GetAllForUserAsync(userId, cancellationToken);
         var schedule = await _scheduleService.GetWeeklyScheduleAsync(userId, cancellationToken);
         var history = await _attendanceService.GetHistoryAsync(userId, null, cancellationToken);
-        var pendingAttendances = await _attendanceService.GetPendingAttendancesAsync(userId, localNow, 14, cancellationToken);
+        var pendingAttendances = await _attendanceService.GetPendingAttendancesAsync(userId, localNow, 7, cancellationToken);
         var exams = await _examService.GetAllForUserAsync(userId, cancellationToken);
         var assignments = await _assignmentService.GetAllForUserAsync(userId, cancellationToken);
 
@@ -363,7 +363,7 @@ public sealed class AcademicReportPdfService : IAcademicReportPdfService
                         if (pendingAttendances.Count > 0)
                         {
                             sec.Item().PaddingBottom(6).Background("#FFFBEB").Border(0.75f).BorderColor("#F59E0B").Padding(8)
-                                .Text($"Girilmemiş Yoklama Uyarısı: Son 14 gün içinde yoklaması henüz işaretlenmemiş {pendingAttendances.Count} ders oturumu bulunmaktadır.")
+                                .Text($"Girilmemiş Yoklama Uyarısı: Son 7 gün içinde yoklaması henüz işaretlenmemiş {pendingAttendances.Count} ders oturumu bulunmaktadır.")
                                 .FontSize(8.5f).SemiBold().FontColor("#92400E");
                         }
 

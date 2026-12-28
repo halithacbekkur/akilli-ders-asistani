@@ -191,7 +191,7 @@ public sealed class AttendanceView : XtraUserControl
             Padding = Padding.Empty
         };
 
-        _addManualBtn = new SimpleButton { Text = "Manuel Ekle", Width = 114, AllowFocus = false };
+        _addManualBtn = new SimpleButton { Text = "Manuel Ekle", Width = 134, AllowFocus = false };
         _addManualBtn.ImageOptions.SvgImageSize = new Size(14, 14);
         _addManualBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
         _addManualBtn.ImageOptions.ImageToTextIndent = 6;

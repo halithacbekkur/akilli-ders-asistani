@@ -188,7 +188,7 @@ public static class UserProfilePrefsStore
         Image? photo = userId.HasValue ? TryLoadPhoto(userId.Value) : null;
         if (photo is not null)
         {
-            var prevClip = g.Clip;
+            using var prevClip = g.Clip;
             using var clipPath = new GraphicsPath();
             clipPath.AddEllipse(bounds);
             g.SetClip(clipPath, CombineMode.Intersect);

@@ -59,6 +59,21 @@ internal static class Program
             return;
         }
 
+        using (var checkScope = serviceProvider.CreateScope())
+        {
+            if (checkScope.ServiceProvider.GetService<IAuthService>() is null)
+            {
+                XtraMessageBox.Show(
+                    "Veritabanı bağlantı dizesi henüz yapılandırılmamış.\n\n" +
+                    $"1. Kurulum klasöründeki ({AppContext.BaseDirectory}) 'appsettings.example.json' dosyasını 'appsettings.json' olarak kopyalayın ve 'DefaultConnection' alanına PostgreSQL bağlantı dizenizi yazın.\n" +
+                    "2. Alternatif olarak 'DATABASE_URL' ortam değişkenini tanımlayıp uygulamayı yeniden başlatın.",
+                    "Veritabanı Yapılandırması Gerekli",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+        }
+
         bool tryAutoLogin = true;
         while (true)
         {

@@ -74,6 +74,10 @@ public sealed class AttendanceService : IAttendanceService
         }
 
         string? normalizedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        if (normalizedNote is not null && normalizedNote.Length > 250)
+        {
+            throw new ValidationException("Yoklama notu en fazla 250 karakter olabilir.");
+        }
 
         if (existing is not null)
         {

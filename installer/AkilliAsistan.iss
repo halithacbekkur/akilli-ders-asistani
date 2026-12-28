@@ -45,7 +45,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "publish\*"; DestDir: "{app}"; Excludes: "*.pdb,*.xml,.env,.env.*,appsettings.json,appsettings.Development.json,appsettings.Local.json,secrets.json,*.key,*.pfx,cs\*,de\*,es\*,fr\*,it\*,ja\*,ko\*,pl\*,pt-BR\*,ru\*,zh-Hans\*,zh-Hant\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "appsettings.example.json"; DestDir: "{app}"; Flags: ignoreversion
-Source: "KURULUM_NOTU.txt"; DestDir: "{app}"; Flags: ignoreversion isreadme
+Source: "KURULUM_NOTU.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -54,4 +54,4 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

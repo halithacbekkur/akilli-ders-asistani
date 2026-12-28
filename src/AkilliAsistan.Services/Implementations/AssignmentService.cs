@@ -36,10 +36,7 @@ public sealed class AssignmentService : IAssignmentService
         CreateAssignmentRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Title))
-        {
-            throw new ValidationException("Ödev/görev başlığı boş bırakılamaz.");
-        }
+        ValidateAssignmentInput(request.Title, request.Description);
 
         Course? course = null;
         if (request.CourseId.HasValue)
@@ -78,10 +75,7 @@ public sealed class AssignmentService : IAssignmentService
         UpdateAssignmentRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Title))
-        {
-            throw new ValidationException("Ödev/görev başlığı boş bırakılamaz.");
-        }
+        ValidateAssignmentInput(request.Title, request.Description);
 
         var assignment = await _db.Assignments
             .FirstOrDefaultAsync(a => a.Id == request.Id && a.UserId == userId, cancellationToken)
@@ -137,6 +131,29 @@ public sealed class AssignmentService : IAssignmentService
 
         _db.Assignments.Remove(assignment);
         await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void ValidateAssignmentInput(string title, string? description)
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            errors.Add("Ödev/görev başlığı boş bırakılamaz.");
+        }
+        else if (title.Trim().Length > 150)
+        {
+            errors.Add("Ödev/görev başlığı en fazla 150 karakter olabilir.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(description) && description.Trim().Length > 500)
+        {
+            errors.Add("Ödev açıklaması en fazla 500 karakter olabilir.");
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
+        }
     }
 
     internal static AssignmentDto MapDto(Assignment a)

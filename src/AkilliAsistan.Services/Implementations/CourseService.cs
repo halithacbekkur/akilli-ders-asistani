@@ -54,7 +54,7 @@ public sealed class CourseService : ICourseService
         CreateCourseRequest request,
         CancellationToken cancellationToken = default)
     {
-        ValidateCourseInput(request.Name, request.MaxAbsencePercent, request.TotalSessions);
+        ValidateCourseInput(request.Name, request.Code, request.Instructor, request.MaxAbsencePercent, request.TotalSessions);
 
         var course = new Course
         {
@@ -77,7 +77,7 @@ public sealed class CourseService : ICourseService
         UpdateCourseRequest request,
         CancellationToken cancellationToken = default)
     {
-        ValidateCourseInput(request.Name, request.MaxAbsencePercent, request.TotalSessions);
+        ValidateCourseInput(request.Name, request.Code, request.Instructor, request.MaxAbsencePercent, request.TotalSessions);
 
         var course = await _db.Courses
             .Include(c => c.AttendanceRecords)
@@ -105,12 +105,26 @@ public sealed class CourseService : ICourseService
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    private static void ValidateCourseInput(string name, short maxAbsencePercent, short totalSessions)
+    private static void ValidateCourseInput(string name, string? code, string? instructor, short maxAbsencePercent, short totalSessions)
     {
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(name))
         {
             errors.Add("Ders adı boş bırakılamaz.");
+        }
+        else if (name.Trim().Length > 120)
+        {
+            errors.Add("Ders adı en fazla 120 karakter olabilir.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(code) && code.Trim().Length > 30)
+        {
+            errors.Add("Ders kodu en fazla 30 karakter olabilir.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(instructor) && instructor.Trim().Length > 100)
+        {
+            errors.Add("Öğretim üyesi adı en fazla 100 karakter olabilir.");
         }
 
         if (maxAbsencePercent < 0 || maxAbsencePercent > 100)
@@ -118,9 +132,9 @@ public sealed class CourseService : ICourseService
             errors.Add("Devamsızlık sınırı 0 ile 100 arasında olmalıdır.");
         }
 
-        if (totalSessions <= 0)
+        if (totalSessions <= 0 || totalSessions > 300)
         {
-            errors.Add("Toplam ders sayısı 0'dan büyük olmalıdır.");
+            errors.Add("Toplam ders sayısı 1 ile 300 arasında olmalıdır.");
         }
 
         if (errors.Count > 0)

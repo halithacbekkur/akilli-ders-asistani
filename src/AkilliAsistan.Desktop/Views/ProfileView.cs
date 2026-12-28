@@ -133,7 +133,7 @@ public sealed class ProfileView : XtraUserControl
 
         _heroNameLabel = new LabelControl
         {
-            Text = "Halit",
+            Text = "Öğrenci",
             Location = new Point(90, 6),
             AutoSizeMode = LabelAutoSizeMode.Horizontal
         };
@@ -143,7 +143,7 @@ public sealed class ProfileView : XtraUserControl
 
         _heroMetaLabel = new LabelControl
         {
-            Text = "halit@firat.edu.tr · Bilgisayar Mühendisliği · 2. Sınıf",
+            Text = "ogrenci@firat.edu.tr · Yazılım Mühendisliği · 2. Sınıf",
             Location = new Point(90, 36),
             AutoSizeMode = LabelAutoSizeMode.Horizontal
         };
@@ -162,13 +162,13 @@ public sealed class ProfileView : XtraUserControl
         var heroRight = new FlowLayoutPanel
         {
             Dock = DockStyle.Right,
-            Width = 380,
+            Width = 400,
             FlowDirection = FlowDirection.RightToLeft,
             WrapContents = false,
             Padding = new Padding(0, 18, 0, 0)
         };
 
-        _uploadPhotoBtn = new SimpleButton { Text = "Fotoğraf Seç", Width = 122, AllowFocus = false };
+        _uploadPhotoBtn = new SimpleButton { Text = "Fotoğraf Seç", Width = 138, AllowFocus = false };
         _uploadPhotoBtn.ImageOptions.SvgImageSize = new Size(14, 14);
         _uploadPhotoBtn.Click += (_, _) => UploadPhoto();
 

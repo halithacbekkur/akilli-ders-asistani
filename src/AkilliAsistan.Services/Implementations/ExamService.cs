@@ -35,10 +35,7 @@ public sealed class ExamService : IExamService
         CreateExamRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Title))
-        {
-            throw new ValidationException("Sınav başlığı boş bırakılamaz.");
-        }
+        ValidateExamInput(request.Title, request.Location, request.Notes);
 
         Course? course = null;
         if (request.CourseId.HasValue)
@@ -77,10 +74,7 @@ public sealed class ExamService : IExamService
         UpdateExamRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Title))
-        {
-            throw new ValidationException("Sınav başlığı boş bırakılamaz.");
-        }
+        ValidateExamInput(request.Title, request.Location, request.Notes);
 
         var exam = await _db.Exams
             .FirstOrDefaultAsync(e => e.Id == request.Id && e.UserId == userId, cancellationToken)
@@ -121,6 +115,34 @@ public sealed class ExamService : IExamService
 
         _db.Exams.Remove(exam);
         await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void ValidateExamInput(string title, string? location, string? notes)
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            errors.Add("Sınav başlığı boş bırakılamaz.");
+        }
+        else if (title.Trim().Length > 150)
+        {
+            errors.Add("Sınav başlığı en fazla 150 karakter olabilir.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(location) && location.Trim().Length > 100)
+        {
+            errors.Add("Sınav yeri en fazla 100 karakter olabilir.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(notes) && notes.Trim().Length > 300)
+        {
+            errors.Add("Sınav notu en fazla 300 karakter olabilir.");
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationException(errors);
+        }
     }
 
     internal static ExamDto MapDto(Exam e)

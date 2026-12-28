@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using System.IO;
 using AkilliAsistan.Core.Enums;
+using AkilliAsistan.Core.Exceptions;
 using AkilliAsistan.Core.Interfaces;
 using AkilliAsistan.Core.Models;
 using AkilliAsistan.Desktop.Controls;
@@ -36,6 +38,10 @@ public sealed class MainForm : XtraForm
     private readonly IAttendanceService? _attendanceService;
     private readonly IScheduleService? _scheduleService;
     private readonly IAcademicReportPdfService? _reportPdfService;
+
+    private static readonly Font BellBadgeFont = new(ThemeTypography.Caption.FontFamily, 7f, FontStyle.Bold);
+
+    private readonly SemaphoreSlim _dbGate = new(1, 1);
 
     private int _pendingBellCount;
     private bool _forceExit;
@@ -223,7 +229,7 @@ public sealed class MainForm : XtraForm
 
             string displayName = _session.IsAuthenticated && !string.IsNullOrWhiteSpace(_session.CurrentUserFullName)
                 ? _session.CurrentUserFullName.Split(' ')[0]
-                : "Halit";
+                : "Öğrenci";
 
             TextRenderer.DrawText(
                 e.Graphics,
@@ -373,7 +379,7 @@ public sealed class MainForm : XtraForm
                 TextRenderer.DrawText(
                     e.Graphics,
                     _pendingBellCount > 9 ? "9+" : _pendingBellCount.ToString(),
-                    new Font(ThemeTypography.Caption.FontFamily, 7f, FontStyle.Bold),
+                    BellBadgeFont,
                     new Rectangle(18, 2, 15, 15),
                     Color.White,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
@@ -531,6 +537,7 @@ public sealed class MainForm : XtraForm
         UserProfilePrefsStore.ProfilePrefsChanged -= OnProfilePrefsChanged;
         _clockTimer.Stop();
         _clockTimer.Dispose();
+        _dbGate.Dispose();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _appIcon.Dispose();
@@ -577,10 +584,19 @@ public sealed class MainForm : XtraForm
             _exportPdfButton.Enabled = false;
             Cursor = Cursors.WaitCursor;
 
-            string savedPath = await _reportPdfService.ExportToFileAsync(
-                _session.CurrentUserId!.Value,
-                DateTime.Now,
-                dialog.FileName);
+            string savedPath;
+            await _dbGate.WaitAsync();
+            try
+            {
+                savedPath = await _reportPdfService.ExportToFileAsync(
+                    _session.CurrentUserId!.Value,
+                    DateTime.Now,
+                    dialog.FileName);
+            }
+            finally
+            {
+                _dbGate.Release();
+            }
 
             var openChoice = XtraMessageBox.Show(
                 this,
@@ -596,9 +612,13 @@ public sealed class MainForm : XtraForm
         }
         catch (Exception ex)
         {
+            string safeMessage = ex is DomainException or IOException or UnauthorizedAccessException
+                ? ex.Message
+                : "PDF raporu oluşturulurken beklenmeyen bir bağlantı veya sistem hatası oluştu. Lütfen tekrar deneyin.";
+
             XtraMessageBox.Show(
                 this,
-                $"PDF raporu oluşturulurken bir hata oluştu:\n{ex.Message}",
+                safeMessage,
                 "PDF Dışa Aktarma Hatası",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
@@ -612,19 +632,28 @@ public sealed class MainForm : XtraForm
 
     internal async Task RefreshAllModulesAsync()
     {
-        var now = DateTime.Now;
-        await _dashboardView.RefreshDataAsync(now);
-        await _coursesView.RefreshDataAsync();
-        await _scheduleView.RefreshDataAsync();
-        await _attendanceView.RefreshDataAsync();
-        await _examsAndAssignmentsView.RefreshDataAsync();
-        await _aiAssistantView.RefreshDataAsync();
-        await _profileView.RefreshDataAsync();
-        await _settingsView.RefreshDataAsync();
-        await UpdateBellBadgeAsync(now);
+        if (IsDisposed) return;
+        await _dbGate.WaitAsync();
+        try
+        {
+            var now = DateTime.Now;
+            await _dashboardView.RefreshDataAsync(now);
+            await _coursesView.RefreshDataAsync();
+            await _scheduleView.RefreshDataAsync();
+            await _attendanceView.RefreshDataAsync();
+            await _examsAndAssignmentsView.RefreshDataAsync();
+            await _aiAssistantView.RefreshDataAsync();
+            await _profileView.RefreshDataAsync();
+            await _settingsView.RefreshDataAsync();
+            await UpdateBellBadgeCoreAsync(now);
+        }
+        finally
+        {
+            _dbGate.Release();
+        }
     }
 
-    private async Task UpdateBellBadgeAsync(DateTime now)
+    private async Task UpdateBellBadgeCoreAsync(DateTime now)
     {
         if (_session.IsAuthenticated && _attendanceService is not null)
         {
@@ -636,18 +665,52 @@ public sealed class MainForm : XtraForm
 
     private async Task SyncClockAsync()
     {
+        if (IsDisposed) return;
+
         var now = DateTime.Now;
         if (_activeKey == "dashboard")
         {
             _pageTitleLabel.Text = GetGreeting(now);
         }
         _dateChip.Invalidate();
-        await _dashboardView.RefreshDataAsync(now);
-        await UpdateBellBadgeAsync(now);
-        await CheckNotificationsSafeAsync(now);
+
+        // Başka bir DB işlemi sürüyorsa 30 sn arka plan tazelemesini bu turda güvenle atla
+        if (!await _dbGate.WaitAsync(0))
+        {
+            return;
+        }
+
+        try
+        {
+            await _dashboardView.RefreshDataAsync(now);
+            await UpdateBellBadgeCoreAsync(now);
+            await CheckNotificationsCoreSafeAsync(now);
+        }
+        finally
+        {
+            _dbGate.Release();
+        }
     }
 
     private async Task CheckNotificationsSafeAsync(DateTime now)
+    {
+        if (IsDisposed || !_session.IsAuthenticated || _notificationCoordinator is null)
+        {
+            return;
+        }
+
+        await _dbGate.WaitAsync();
+        try
+        {
+            await CheckNotificationsCoreSafeAsync(now);
+        }
+        finally
+        {
+            _dbGate.Release();
+        }
+    }
+
+    private async Task CheckNotificationsCoreSafeAsync(DateTime now)
     {
         if (!_session.IsAuthenticated || _notificationCoordinator is null)
         {
@@ -692,17 +755,30 @@ public sealed class MainForm : XtraForm
 
         if (_session.IsAuthenticated && _attendanceService is not null && _scheduleService is not null && message.ScheduleSlotId.HasValue)
         {
-            var slots = await _scheduleService.GetWeeklyScheduleAsync(_session.CurrentUserId!.Value);
-            var slot = slots.FirstOrDefault(s => s.Id == message.ScheduleSlotId.Value);
-            if (slot is not null)
+            bool saved = false;
+            await _dbGate.WaitAsync();
+            try
             {
-                await _attendanceService.RecordOrUpdateAsync(_session.CurrentUserId!.Value, new RecordAttendanceRequest(
-                    slot.CourseId,
-                    slot.Id,
-                    message.TargetDate,
-                    prompt.SelectedStatus.Value,
-                    "Bildirim üzerinden işaretlendi"));
+                var slots = await _scheduleService.GetWeeklyScheduleAsync(_session.CurrentUserId!.Value);
+                var slot = slots.FirstOrDefault(s => s.Id == message.ScheduleSlotId.Value);
+                if (slot is not null)
+                {
+                    await _attendanceService.RecordOrUpdateAsync(_session.CurrentUserId!.Value, new RecordAttendanceRequest(
+                        slot.CourseId,
+                        slot.Id,
+                        message.TargetDate,
+                        prompt.SelectedStatus.Value,
+                        "Bildirim üzerinden işaretlendi"));
+                    saved = true;
+                }
+            }
+            finally
+            {
+                _dbGate.Release();
+            }
 
+            if (saved)
+            {
                 await RefreshAllModulesAsync();
             }
         }
@@ -790,7 +866,7 @@ public sealed class MainForm : XtraForm
         string salutation = hour < 12 ? "Günaydın" : (hour < 18 ? "İyi günler" : "İyi akşamlar");
         string name = _session.IsAuthenticated && !string.IsNullOrWhiteSpace(_session.CurrentUserFullName)
             ? _session.CurrentUserFullName.Split(' ')[0]
-            : "Halit";
+            : "Öğrenci";
         return $"{salutation}, {name}";
     }
 
