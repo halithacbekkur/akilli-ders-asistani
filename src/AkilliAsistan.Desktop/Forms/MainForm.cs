@@ -495,9 +495,24 @@ public sealed class MainForm : XtraForm
         ApplyTheme();
         NavigateTo("dashboard");
 
+        // İlk gerçek veriler yüklenene kadar sahte/boş anlık sıçramayı önle
+        Opacity = 0;
+
         Shown += async (_, _) =>
         {
-            await RefreshAllModulesAsync();
+            try
+            {
+                await PreloadInitialViewAsync();
+            }
+            finally
+            {
+                if (!IsDisposed)
+                {
+                    Opacity = 1;
+                }
+            }
+
+            await RefreshSecondaryModulesAsync();
             await CheckNotificationsSafeAsync(DateTime.Now);
         };
 
@@ -627,6 +642,46 @@ public sealed class MainForm : XtraForm
         {
             Cursor = Cursors.Default;
             _exportPdfButton.Enabled = true;
+        }
+    }
+
+    internal async Task PreloadInitialViewAsync()
+    {
+        if (IsDisposed) return;
+        await _dbGate.WaitAsync();
+        try
+        {
+            var now = DateTime.Now;
+            await _dashboardView.RefreshDataAsync(now);
+            await UpdateBellBadgeCoreAsync(now);
+        }
+        catch
+        {
+            // Ağ gecikmesi veya geçici hata durumunda Shown içinde tekrar denenecek
+        }
+        finally
+        {
+            _dbGate.Release();
+        }
+    }
+
+    private async Task RefreshSecondaryModulesAsync()
+    {
+        if (IsDisposed) return;
+        await _dbGate.WaitAsync();
+        try
+        {
+            await _coursesView.RefreshDataAsync();
+            await _scheduleView.RefreshDataAsync();
+            await _attendanceView.RefreshDataAsync();
+            await _examsAndAssignmentsView.RefreshDataAsync();
+            await _aiAssistantView.RefreshDataAsync();
+            await _profileView.RefreshDataAsync();
+            await _settingsView.RefreshDataAsync();
+        }
+        finally
+        {
+            _dbGate.Release();
         }
     }
 

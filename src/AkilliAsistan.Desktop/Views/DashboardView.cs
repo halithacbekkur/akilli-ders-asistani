@@ -185,7 +185,14 @@ public sealed class DashboardView : XtraUserControl
         Controls.Add(_root);
 
         ApplyTheme();
-        LoadPreviewData(DateTime.Now);
+        if (_dashboardService is null)
+        {
+            LoadPreviewData(DateTime.Now);
+        }
+        else
+        {
+            LoadLoadingState(DateTime.Now);
+        }
         ThemePalette.AttachLazyTheme(this, ApplyTheme);
     }
 
@@ -319,6 +326,18 @@ public sealed class DashboardView : XtraUserControl
             .Select(x => x.Item)
             .ToList();
         _examsCard.SetData("exams", "Yaklaşan Sınav ve Ödevler", sortedUpcoming);
+    }
+
+    private void LoadLoadingState(DateTime now)
+    {
+        _todayLessonsCard.SetIconKpi("schedule", "—", "Bugünkü Ders", KpiCardTone.Primary);
+        _pendingAttendanceCard.SetIconKpi("courses", "—", "Toplam Ders", KpiCardTone.NeutralInLight);
+        _riskyCoursesCard.SetIconKpi("warning", "—", "Riskli Ders", KpiCardTone.Primary);
+        _attendanceRateCard.SetRingKpi(0, "Devam Oranı");
+        _timelineControl.SetData(Array.Empty<TimelineLessonItem>(), "Veriler yükleniyor...", "Ders programınız senkronize ediliyor.", false);
+        BindWeeklyStrip(now, new Dictionary<IsoDayOfWeek, int>());
+        _absenceRiskCard.SetData(Array.Empty<AbsenceRiskItem>());
+        _examsCard.SetData("exams", "Yaklaşan Sınav ve Ödevler", Array.Empty<CompactListItem>());
     }
 
     private void LoadPreviewData(DateTime now)
