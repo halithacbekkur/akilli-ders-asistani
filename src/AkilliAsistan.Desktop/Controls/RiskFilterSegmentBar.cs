@@ -23,8 +23,8 @@ public sealed class RiskFilterSegmentBar : Control
     {
         new() { Key = "all", Label = "Tümü" },
         new() { Key = "safe", Label = "Güvenli" },
-        new() { Key = "warning", Label = "Dikkat" },
-        new() { Key = "critical", Label = "Kritik / Aşıldı" }
+        new() { Key = "warning", Label = "Son Sınır" },
+        new() { Key = "exceeded", Label = "Sınır Aşıldı" }
     };
 
     private string _selectedKey = "all";
@@ -64,12 +64,12 @@ public sealed class RiskFilterSegmentBar : Control
         Invalidate();
     }
 
-    public void SetCounts(int total, int safe, int warning, int criticalOrExceeded)
+    public void SetCounts(int total, int safe, int warningOrCritical, int exceeded)
     {
         _items[0].Count = total;
         _items[1].Count = safe;
-        _items[2].Count = warning;
-        _items[3].Count = criticalOrExceeded;
+        _items[2].Count = warningOrCritical;
+        _items[3].Count = exceeded;
         RecalculateLayout();
         Invalidate();
     }
@@ -269,11 +269,18 @@ public sealed class RiskFilterSegmentBar : Control
     private static (Color Fg, Color Bg) GetToneColors(string key)
     {
         var p = ThemePalette.Current;
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
         return key switch
         {
-            "safe" => (p.SafeFore, p.SafeBack),
-            "warning" => (p.WarningFore, p.WarningBack),
-            "critical" => (p.CriticalFore, p.CriticalBack),
+            "safe" => isDark
+                ? (ColorTranslator.FromHtml("#6EE7B7"), ColorTranslator.FromHtml("#143326"))
+                : (ColorTranslator.FromHtml("#067647"), ColorTranslator.FromHtml("#E4F8F0")),
+            "warning" => isDark
+                ? (ColorTranslator.FromHtml("#FDBA74"), ColorTranslator.FromHtml("#3B2814"))
+                : (ColorTranslator.FromHtml("#B54708"), ColorTranslator.FromHtml("#FEF3E2")),
+            "exceeded" => isDark
+                ? (ColorTranslator.FromHtml("#FCA5A5"), ColorTranslator.FromHtml("#3B1C1D"))
+                : (ColorTranslator.FromHtml("#B42318"), ColorTranslator.FromHtml("#FDECEC")),
             _ => (p.Primary, p.PrimarySoft)
         };
     }

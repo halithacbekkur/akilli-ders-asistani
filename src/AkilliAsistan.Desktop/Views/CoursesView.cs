@@ -6,6 +6,7 @@ using AkilliAsistan.Desktop.Controls;
 using AkilliAsistan.Desktop.Forms;
 using AkilliAsistan.Desktop.Theme;
 using AkilliAsistan.Services.DTOs;
+using AkilliAsistan.Services.Implementations;
 using AkilliAsistan.Services.Interfaces;
 using DevExpress.Utils.Svg;
 using DevExpress.XtraEditors;
@@ -33,13 +34,20 @@ public sealed class CoursesView : XtraUserControl
     private readonly RiskFilterSegmentBar _filterBar;
     private readonly SimpleButton _addButton;
 
+    private static readonly Font BodyItalicFont = new(ThemeTypography.Body.FontFamily, ThemeTypography.Body.Size, FontStyle.Italic);
+    private static readonly Font CaptionItalicFont = new(ThemeTypography.Caption.FontFamily, ThemeTypography.Caption.Size, FontStyle.Italic);
+
     private readonly GridControl _grid;
     private readonly GridView _gridView;
+    private readonly Panel _summaryFooter;
 
     private IReadOnlyList<CourseSummaryDto> _allCourses = Array.Empty<CourseSummaryDto>();
     private IReadOnlyList<ScheduleSlotDto> _allSlots = Array.Empty<ScheduleSlotDto>();
     private string _activeRiskFilter = "all";
     private bool _searchFocused;
+    private int _visibleCourseCount;
+    private int _totalWeeklyHours;
+    private double _overallAttendanceRate = 100.0;
 
     public event EventHandler? CoursesChanged;
 
@@ -176,7 +184,16 @@ public sealed class CoursesView : XtraUserControl
 
         ConfigureColumns();
 
+        _summaryFooter = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 38,
+            Padding = new Padding(16, 0, 16, 0)
+        };
+        _summaryFooter.Paint += SummaryFooter_Paint;
+
         card.Controls.Add(_grid);
+        card.Controls.Add(_summaryFooter);
 
         Controls.Add(card);
         Controls.Add(_toolbarPanel);
@@ -218,6 +235,11 @@ public sealed class CoursesView : XtraUserControl
         _gridView.Appearance.HeaderPanel.Options.UseFont = true;
         _gridView.Appearance.HeaderPanel.Options.UseForeColor = true;
         _gridView.OptionsView.ShowVerticalLines = DevExpress.Utils.DefaultBoolean.False;
+
+        _summaryFooter.BackColor = ThemePalette.CurrentMode == AppThemeMode.Dark
+            ? p.SurfaceSubtle
+            : ColorTranslator.FromHtml("#F2F3EE");
+        _summaryFooter.Invalidate();
     }
 
     public async Task RefreshDataAsync()
@@ -245,10 +267,10 @@ public sealed class CoursesView : XtraUserControl
     {
         int total = _allCourses.Count;
         int safe = _allCourses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Safe);
-        int warning = _allCourses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Warning);
-        int criticalOrExceeded = _allCourses.Count(c => c.Stats.RiskLevel is AbsenceRiskLevel.Critical or AbsenceRiskLevel.Exceeded);
+        int warningOrCritical = _allCourses.Count(c => c.Stats.RiskLevel is AbsenceRiskLevel.Warning or AbsenceRiskLevel.Critical);
+        int exceeded = _allCourses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Exceeded);
 
-        _filterBar.SetCounts(total, safe, warning, criticalOrExceeded);
+        _filterBar.SetCounts(total, safe, warningOrCritical, exceeded);
     }
 
     private void ApplyFilter()
@@ -259,8 +281,8 @@ public sealed class CoursesView : XtraUserControl
         filtered = _activeRiskFilter switch
         {
             "safe" => filtered.Where(c => c.Stats.RiskLevel == AbsenceRiskLevel.Safe),
-            "warning" => filtered.Where(c => c.Stats.RiskLevel == AbsenceRiskLevel.Warning),
-            "critical" => filtered.Where(c => c.Stats.RiskLevel is AbsenceRiskLevel.Critical or AbsenceRiskLevel.Exceeded),
+            "warning" => filtered.Where(c => c.Stats.RiskLevel is AbsenceRiskLevel.Warning or AbsenceRiskLevel.Critical),
+            "exceeded" => filtered.Where(c => c.Stats.RiskLevel == AbsenceRiskLevel.Exceeded),
             _ => filtered
         };
 
@@ -274,17 +296,21 @@ public sealed class CoursesView : XtraUserControl
 
         var slotsByCourse = _allSlots.GroupBy(s => s.CourseId).ToDictionary(g => g.Key, g => g.ToList());
 
+        int totalWeeklyHoursSum = 0;
         var rows = filtered.Select(c =>
         {
             string classroom = string.Empty;
-            string weeklyHours = "-";
+            string weeklyHours = "Belirtilmedi";
+            bool hasWeeklyHours = false;
             if (slotsByCourse.TryGetValue(c.Id, out var cSlots) && cSlots.Count > 0)
             {
                 classroom = cSlots.Select(s => s.Classroom).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)) ?? string.Empty;
                 double totalHours = cSlots.Sum(s => Math.Max(0, (s.EndTime - s.StartTime).TotalHours));
                 if (totalHours > 0)
                 {
-                    weeklyHours = $"{Math.Round(totalHours):0} saat";
+                    int roundedHours = (int)Math.Round(totalHours);
+                    weeklyHours = $"{roundedHours} saat";
+                    hasWeeklyHours = true;
                 }
             }
 
@@ -293,21 +319,49 @@ public sealed class CoursesView : XtraUserControl
                 ? Math.Round(c.Stats.AttendedCount * 100.0 / decided, 0)
                 : 100;
 
+            bool hasCode = !string.IsNullOrWhiteSpace(c.Code);
+            bool hasInstructor = !string.IsNullOrWhiteSpace(c.Instructor);
+
             return new CourseGridRow(
                 c.Id,
-                string.IsNullOrWhiteSpace(c.Code) ? "-" : c.Code.ToUpperInvariant(),
+                hasCode ? c.Code!.ToUpperInvariant() : "Belirtilmedi",
+                hasCode,
                 c.Name,
                 classroom,
-                string.IsNullOrWhiteSpace(c.Instructor) ? "-" : c.Instructor,
+                hasInstructor ? c.Instructor! : "Belirtilmedi",
+                hasInstructor,
                 weeklyHours,
+                hasWeeklyHours,
                 $"%{attendPct:0}",
+                attendPct,
                 DesignSystem.GetRiskLabel(c.Stats.RiskLevel),
                 c.Stats.RiskLevel,
                 string.Empty,
                 c);
         }).ToList();
 
+        foreach (var c in _allCourses)
+        {
+            if (slotsByCourse.TryGetValue(c.Id, out var cSlots) && cSlots.Count > 0)
+            {
+                double h = cSlots.Sum(s => Math.Max(0, (s.EndTime - s.StartTime).TotalHours));
+                if (h > 0)
+                {
+                    totalWeeklyHoursSum += (int)Math.Round(h);
+                }
+            }
+        }
+
+        _visibleCourseCount = rows.Count;
+        _totalWeeklyHours = totalWeeklyHoursSum;
+        int totalAttended = _allCourses.Sum(c => c.Stats.AttendedCount);
+        int totalAbsent = _allCourses.Sum(c => c.Stats.AbsentCount);
+        _overallAttendanceRate = (totalAttended + totalAbsent) > 0
+            ? Math.Round(totalAttended * 100.0 / (totalAttended + totalAbsent), 1)
+            : 100.0;
+
         _grid.DataSource = rows;
+        _summaryFooter.Invalidate();
     }
 
     private async Task AddCourseAsync()
@@ -400,12 +454,12 @@ public sealed class CoursesView : XtraUserControl
     private void ConfigureColumns()
     {
         _gridView.Columns.Clear();
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.Code), "DERS KODU").Width = 105;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.Name), "DERS ADI").Width = 260;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.Instructor), "ÖĞRETİM ÜYESİ").Width = 200;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.WeeklyHours), "HAFTALIK SAAT").Width = 120;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.AttendancePercent), "KATILIM ORANI").Width = 185;
-        _gridView.Columns.AddVisible(nameof(CourseGridRow.Actions), "İŞLEMLER").Width = 96;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.Code), "DERS KODU").Width = 122;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.Name), "DERS ADI").Width = 240;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.Instructor), "ÖĞRETİM ÜYESİ").Width = 190;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.WeeklyHours), "HAFTALIK SAAT").Width = 112;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.AttendancePercent), "KATILIM ORANI").Width = 250;
+        _gridView.Columns.AddVisible(nameof(CourseGridRow.Actions), "İŞLEMLER").Width = 82;
         _gridView.OptionsView.ColumnAutoWidth = true;
     }
 
@@ -461,11 +515,37 @@ public sealed class CoursesView : XtraUserControl
         }
 
         var p = ThemePalette.Current;
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        Color placeholderColor = isDark
+            ? ColorTranslator.FromHtml("#6B7875")
+            : ColorTranslator.FromHtml("#9AA5A2");
 
         if (e.Column.FieldName == nameof(CourseGridRow.Code))
         {
-            e.Appearance.ForeColor = p.Primary;
-            e.Appearance.Font = ThemeTypography.BodyStrong;
+            if (row.HasCode)
+            {
+                e.Appearance.ForeColor = p.Primary;
+                e.Appearance.Font = ThemeTypography.BodyStrong;
+            }
+            else
+            {
+                e.Appearance.ForeColor = placeholderColor;
+                e.Appearance.Font = BodyItalicFont;
+            }
+            return;
+        }
+
+        if (e.Column.FieldName == nameof(CourseGridRow.Instructor) && !row.HasInstructor)
+        {
+            e.Appearance.ForeColor = placeholderColor;
+            e.Appearance.Font = BodyItalicFont;
+            return;
+        }
+
+        if (e.Column.FieldName == nameof(CourseGridRow.WeeklyHours) && !row.HasWeeklyHours)
+        {
+            e.Appearance.ForeColor = placeholderColor;
+            e.Appearance.Font = BodyItalicFont;
             return;
         }
 
@@ -474,28 +554,21 @@ public sealed class CoursesView : XtraUserControl
             DesignSystem.FillCellBackground(e);
 
             bool hasRoom = !string.IsNullOrWhiteSpace(row.Classroom);
-            var titleRect = hasRoom
-                ? new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 8, e.Bounds.Width - 16, 20)
-                : new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 16, e.Bounds.Height);
-
             TextRenderer.DrawText(
                 e.Graphics,
                 row.Name,
                 ThemeTypography.BodyStrong,
-                titleRect,
+                new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 8, e.Bounds.Width - 16, 20),
                 p.TextPrimary,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
-            if (hasRoom)
-            {
-                TextRenderer.DrawText(
-                    e.Graphics,
-                    row.Classroom,
-                    ThemeTypography.Caption,
-                    new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 29, e.Bounds.Width - 16, 18),
-                    p.TextSecondary,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            }
+            TextRenderer.DrawText(
+                e.Graphics,
+                hasRoom ? row.Classroom : "Sınıf girilmedi",
+                hasRoom ? ThemeTypography.Caption : CaptionItalicFont,
+                new Rectangle(e.Bounds.X + 8, e.Bounds.Y + 28, e.Bounds.Width - 16, 22),
+                hasRoom ? p.TextSecondary : placeholderColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
             e.Handled = true;
             return;
@@ -505,28 +578,60 @@ public sealed class CoursesView : XtraUserControl
         {
             DesignSystem.FillCellBackground(e);
 
-            var (pillBack, pillFore) = DesignSystem.GetRiskColors(row.RiskLevel);
-            Color pctColor = row.RiskLevel switch
+            (Color pillBack, Color pillFore, Color barColor) = row.RiskLevel switch
             {
-                AbsenceRiskLevel.Exceeded or AbsenceRiskLevel.Critical => pillFore,
-                AbsenceRiskLevel.Warning => pillFore,
-                _ => p.TextPrimary
+                AbsenceRiskLevel.Exceeded => isDark
+                    ? (ColorTranslator.FromHtml("#3B1C1D"), ColorTranslator.FromHtml("#FCA5A5"), ColorTranslator.FromHtml("#F04438"))
+                    : (ColorTranslator.FromHtml("#FDECEC"), ColorTranslator.FromHtml("#B42318"), ColorTranslator.FromHtml("#D92D20")),
+                AbsenceRiskLevel.Critical or AbsenceRiskLevel.Warning => isDark
+                    ? (ColorTranslator.FromHtml("#3B2814"), ColorTranslator.FromHtml("#FDBA74"), ColorTranslator.FromHtml("#F59E0B"))
+                    : (ColorTranslator.FromHtml("#FEF3E2"), ColorTranslator.FromHtml("#B54708"), ColorTranslator.FromHtml("#E07A16")),
+                _ => isDark
+                    ? (ColorTranslator.FromHtml("#143326"), ColorTranslator.FromHtml("#6EE7B7"), ColorTranslator.FromHtml("#2DD4BF"))
+                    : (ColorTranslator.FromHtml("#E4F8F0"), ColorTranslator.FromHtml("#067647"), ColorTranslator.FromHtml("#0F766E"))
             };
 
+            Color pctColor = row.RiskLevel == AbsenceRiskLevel.Safe ? p.TextPrimary : pillFore;
+
+            int pctX = e.Bounds.X + 6;
+            const int pctW = 42;
             TextRenderer.DrawText(
                 e.Graphics,
                 row.AttendancePercent,
                 ThemeTypography.BodyStrong,
-                new Rectangle(e.Bounds.X + 6, e.Bounds.Y, 44, e.Bounds.Height),
+                new Rectangle(pctX, e.Bounds.Y, pctW, e.Bounds.Height),
                 pctColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
-            var pillSize = TextRenderer.MeasureText(row.RiskLabel, ThemeTypography.Caption);
-            int pillW = Math.Min(108, pillSize.Width + 16);
+            // Yüzde ve rozet arasına 6px yüksekliğinde, ~80px genişliğinde mini progress bar
+            const int barH = 6;
+            int barX = pctX + pctW + 8;
+            int pillEstW = Math.Min(108, TextRenderer.MeasureText(row.RiskLabel, ThemeTypography.Caption).Width + 16);
+            int availForBar = e.Bounds.Right - barX - pillEstW - 18;
+            int barW = Math.Clamp(availForBar, 36, 80);
+            int barY = e.Bounds.Y + (e.Bounds.Height - barH) / 2;
+
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color trackColor = isDark ? ColorTranslator.FromHtml("#262C2C") : ColorTranslator.FromHtml("#F2F3EE");
+            using (var trackPath = ModernCardPanel.CreateRoundedPath(new RectangleF(barX, barY, barW, barH), barH / 2f))
+            using (var trackBrush = new SolidBrush(trackColor))
+            {
+                e.Graphics.FillPath(trackBrush, trackPath);
+            }
+
+            float ratio = (float)Math.Clamp(row.AttendanceRatio / 100.0, 0.0, 1.0);
+            float fillW = Math.Max(ratio > 0f ? 6f : 0f, barW * ratio);
+            if (fillW > 0f)
+            {
+                using var fillPath = ModernCardPanel.CreateRoundedPath(new RectangleF(barX, barY, fillW, barH), barH / 2f);
+                using var fillBrush = new SolidBrush(barColor);
+                e.Graphics.FillPath(fillBrush, fillPath);
+            }
+
             int pillH = 22;
-            int pillX = e.Bounds.X + 54;
+            int pillX = barX + barW + 12;
             int pillY = e.Bounds.Y + (e.Bounds.Height - pillH) / 2;
-            DesignSystem.DrawPill(e.Graphics, pillX, pillY, pillW, pillH, row.RiskLabel, pillBack, pillFore);
+            DesignSystem.DrawPill(e.Graphics, pillX, pillY, pillEstW, pillH, row.RiskLabel, pillBack, pillFore);
 
             e.Handled = true;
             return;
@@ -555,14 +660,78 @@ public sealed class CoursesView : XtraUserControl
         }
     }
 
+    private void SummaryFooter_Paint(object? sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var p = ThemePalette.Current;
+        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
+        Color bg = isDark ? p.SurfaceSubtle : ColorTranslator.FromHtml("#F2F3EE");
+
+        g.Clear(bg);
+        using (var topPen = new Pen(p.Border, 1f))
+        {
+            g.DrawLine(topPen, 0, 0, _summaryFooter.Width, 0);
+        }
+
+        string leftText = _visibleCourseCount == _allCourses.Count
+            ? $"Toplam {_visibleCourseCount} ders listeleniyor"
+            : $"{_visibleCourseCount} / {_allCourses.Count} ders listeleniyor";
+
+        const int padX = 16;
+        TextRenderer.DrawText(
+            g,
+            leftText,
+            ThemeTypography.Caption,
+            new Rectangle(padX, 0, Math.Max(140, _summaryFooter.Width / 2 - padX), _summaryFooter.Height),
+            p.TextSecondary,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+        // Sağ özet: Haftalık yük: 26 saat   •   Genel devam: %74.6
+        string rateVal = LessonStatusHelper.FormatAttendanceRatePercent(_overallAttendanceRate);
+        string hoursVal = $"{_totalWeeklyHours} saat";
+        var parts = new (string Text, Font Font, Color Color)[]
+        {
+            ("Haftalık yük: ", ThemeTypography.Caption, p.TextSecondary),
+            (hoursVal, ThemeTypography.BodyStrong, p.TextPrimary),
+            ("   •   Genel devam: ", ThemeTypography.Caption, p.TextSecondary),
+            (rateVal, ThemeTypography.BodyStrong, p.Primary)
+        };
+
+        var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+        int totalRightW = 0;
+        var widths = new int[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            widths[i] = TextRenderer.MeasureText(g, parts[i].Text, parts[i].Font, Size.Empty, flags).Width;
+            totalRightW += widths[i];
+        }
+
+        int curX = Math.Max(_summaryFooter.Width / 2, _summaryFooter.Width - padX - totalRightW);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            TextRenderer.DrawText(
+                g,
+                parts[i].Text,
+                parts[i].Font,
+                new Rectangle(curX, 0, widths[i] + 4, _summaryFooter.Height),
+                parts[i].Color,
+                flags);
+            curX += widths[i];
+        }
+    }
+
     private sealed record CourseGridRow(
         int Id,
         string Code,
+        bool HasCode,
         string Name,
         string Classroom,
         string Instructor,
+        bool HasInstructor,
         string WeeklyHours,
+        bool HasWeeklyHours,
         string AttendancePercent,
+        double AttendanceRatio,
         string RiskLabel,
         AbsenceRiskLevel RiskLevel,
         string Actions,
