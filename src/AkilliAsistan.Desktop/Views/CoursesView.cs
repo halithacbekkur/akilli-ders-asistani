@@ -30,12 +30,7 @@ public sealed class CoursesView : XtraUserControl
     private readonly Panel _searchBox;
     private readonly Panel _searchIconPanel;
     private readonly TextBox _searchEdit;
-    private readonly Panel _filterContainer;
-    private readonly FlowLayoutPanel _filterButtonsPanel;
-    private readonly SimpleButton _filterAllBtn;
-    private readonly SimpleButton _filterSafeBtn;
-    private readonly SimpleButton _filterWarningBtn;
-    private readonly SimpleButton _filterCriticalBtn;
+    private readonly RiskFilterSegmentBar _filterBar;
     private readonly SimpleButton _addButton;
 
     private readonly GridControl _grid;
@@ -131,48 +126,16 @@ public sealed class CoursesView : XtraUserControl
             Margin = Padding.Empty
         };
 
-        _filterContainer = new Panel
+        _filterBar = new RiskFilterSegmentBar
         {
             Height = 36,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(4, 4, 4, 4),
             Margin = new Padding(0, 0, 10, 0)
         };
-        _filterContainer.Paint += (_, e) =>
+        _filterBar.SelectionChanged += (_, key) =>
         {
-            var g = e.Graphics;
-            var p = ThemePalette.Current;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            var rect = new RectangleF(0.5f, 0.5f, _filterContainer.Width - 1f, _filterContainer.Height - 1f);
-            using var path = ModernCardPanel.CreateRoundedPath(rect, 7f);
-            using var fill = new SolidBrush(p.SurfaceSubtle);
-            using var border = new Pen(p.Border, 1f);
-            g.FillPath(fill, path);
-            g.DrawPath(border, path);
+            _activeRiskFilter = key;
+            ApplyFilter();
         };
-
-        _filterButtonsPanel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            Padding = Padding.Empty,
-            Margin = Padding.Empty
-        };
-
-        _filterAllBtn = CreateFilterButton("Tümü (0)", "all", 78);
-        _filterSafeBtn = CreateFilterButton("Güvenli (0)", "safe", 88);
-        _filterWarningBtn = CreateFilterButton("Dikkat (0)", "warning", 80);
-        _filterCriticalBtn = CreateFilterButton("Sınır Aşıldı (0)", "critical", 114);
-
-        _filterButtonsPanel.Controls.Add(_filterAllBtn);
-        _filterButtonsPanel.Controls.Add(_filterSafeBtn);
-        _filterButtonsPanel.Controls.Add(_filterWarningBtn);
-        _filterButtonsPanel.Controls.Add(_filterCriticalBtn);
-        _filterContainer.Controls.Add(_filterButtonsPanel);
 
         _addButton = new SimpleButton
         {
@@ -187,7 +150,7 @@ public sealed class CoursesView : XtraUserControl
         _addButton.ImageOptions.ImageToTextIndent = 6;
         _addButton.Click += async (_, _) => await AddCourseAsync();
 
-        rightBar.Controls.Add(_filterContainer);
+        rightBar.Controls.Add(_filterBar);
         rightBar.Controls.Add(_addButton);
 
         _toolbarPanel.Controls.Add(rightBar);
@@ -241,13 +204,11 @@ public sealed class CoursesView : XtraUserControl
         _searchEdit.ForeColor = p.TextPrimary;
         _searchEdit.Font = ThemeTypography.Body;
 
-        _filterContainer.BackColor = p.SurfaceSubtle;
-        _filterContainer.Invalidate();
-        _filterButtonsPanel.BackColor = p.SurfaceSubtle;
+        _filterBar.BackColor = p.PageBackground;
+        _filterBar.Invalidate();
 
         DesignSystem.StylePrimaryButton(_addButton);
         _addButton.ImageOptions.SvgImage = SvgIcons.Get("plus", p.PrimaryTextOnAccent);
-        StyleFilterButtons();
 
         DesignSystem.StyleGrid(_grid, _gridView, highlightFocusedRow: true);
         _gridView.RowHeight = 56;
@@ -257,53 +218,6 @@ public sealed class CoursesView : XtraUserControl
         _gridView.Appearance.HeaderPanel.Options.UseFont = true;
         _gridView.Appearance.HeaderPanel.Options.UseForeColor = true;
         _gridView.OptionsView.ShowVerticalLines = DevExpress.Utils.DefaultBoolean.False;
-    }
-
-    private SimpleButton CreateFilterButton(string text, string filterKey, int width)
-    {
-        var btn = new SimpleButton
-        {
-            Text = text,
-            Tag = filterKey,
-            Width = width,
-            Height = 28,
-            Margin = new Padding(0, 0, 2, 0),
-            AllowFocus = false
-        };
-        btn.Click += (_, _) =>
-        {
-            _activeRiskFilter = filterKey;
-            StyleFilterButtons();
-            ApplyFilter();
-        };
-        return btn;
-    }
-
-    private void StyleFilterButtons()
-    {
-        var p = ThemePalette.Current;
-        bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
-        SimpleButton[] buttons = { _filterAllBtn, _filterSafeBtn, _filterWarningBtn, _filterCriticalBtn };
-        foreach (var btn in buttons)
-        {
-            bool active = string.Equals(btn.Tag as string, _activeRiskFilter, StringComparison.Ordinal);
-            Color activeBg = isDark ? p.PrimarySoft : p.Surface;
-            btn.ButtonStyle = BorderStyles.UltraFlat;
-            btn.ShowFocusRectangle = DevExpress.Utils.DefaultBoolean.False;
-            btn.Height = 26;
-            btn.Appearance.BackColor = active ? activeBg : p.SurfaceSubtle;
-            btn.Appearance.BorderColor = active ? (isDark ? p.CalloutBorder : p.Border) : p.SurfaceSubtle;
-            btn.Appearance.ForeColor = active ? p.Primary : p.TextSecondary;
-            btn.Appearance.Font = ThemeTypography.Caption;
-            btn.Appearance.Options.UseBackColor = true;
-            btn.Appearance.Options.UseBorderColor = true;
-            btn.Appearance.Options.UseForeColor = true;
-            btn.Appearance.Options.UseFont = true;
-            btn.AppearanceHovered.BackColor = active ? activeBg : p.SurfaceHover;
-            btn.AppearanceHovered.ForeColor = active ? p.Primary : p.TextPrimary;
-            btn.AppearanceHovered.Options.UseBackColor = true;
-            btn.AppearanceHovered.Options.UseForeColor = true;
-        }
     }
 
     public async Task RefreshDataAsync()
@@ -334,10 +248,7 @@ public sealed class CoursesView : XtraUserControl
         int warning = _allCourses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Warning);
         int criticalOrExceeded = _allCourses.Count(c => c.Stats.RiskLevel is AbsenceRiskLevel.Critical or AbsenceRiskLevel.Exceeded);
 
-        _filterAllBtn.Text = $"Tümü ({total})";
-        _filterSafeBtn.Text = $"Güvenli ({safe})";
-        _filterWarningBtn.Text = $"Dikkat ({warning})";
-        _filterCriticalBtn.Text = $"Sınır Aşıldı ({criticalOrExceeded})";
+        _filterBar.SetCounts(total, safe, warning, criticalOrExceeded);
     }
 
     private void ApplyFilter()
