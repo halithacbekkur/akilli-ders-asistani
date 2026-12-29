@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace AkilliAsistan.Services.Implementations;
 
 public enum DailyLessonStatus
@@ -49,4 +51,44 @@ public static class LessonStatusHelper
         DailyLessonStatus.Planned => "Planlandı",
         _ => "-"
     };
+
+    public static string FormatCountdownTurkish(int totalMinutes)
+    {
+        int safe = Math.Max(1, totalMinutes);
+        int hours = safe / 60;
+        int minutes = safe % 60;
+        if (hours == 0)
+        {
+            return $"{minutes} dakika";
+        }
+
+        if (minutes == 0)
+        {
+            return $"{hours} saat";
+        }
+
+        return $"{hours} saat {minutes} dakika";
+    }
+
+    public static (string BadgeText, bool IsOverdue, int DaysDiff) FormatDeadlineBadge(DateTime dueDate, DateTime referenceNow)
+    {
+        int daysDiff = (dueDate.Date - referenceNow.Date).Days;
+        if (daysDiff < 0)
+        {
+            return ($"{-daysDiff} gün gecikti", true, daysDiff);
+        }
+
+        if (daysDiff == 0)
+        {
+            return ("Bugün", false, 0);
+        }
+
+        return ($"{daysDiff} gün kaldı", false, daysDiff);
+    }
+
+    public static string FormatAttendanceRatePercent(double ratePercent)
+    {
+        double clamped = Math.Round(Math.Clamp(ratePercent, 0.0, 100.0), 1);
+        return string.Create(CultureInfo.InvariantCulture, $"%{clamped:0.#}");
+    }
 }

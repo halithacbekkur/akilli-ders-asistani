@@ -444,7 +444,7 @@ public static class DesignSystem
     {
         AbsenceRiskLevel.Safe => (ThemePalette.SafeBack, ThemePalette.SafeFore),
         AbsenceRiskLevel.Warning => (ThemePalette.WarningBack, ThemePalette.WarningFore),
-        AbsenceRiskLevel.Critical => (ThemePalette.CriticalBack, ThemePalette.CriticalFore),
+        AbsenceRiskLevel.Critical => (ThemePalette.WarningBack, ThemePalette.WarningFore),
         AbsenceRiskLevel.Exceeded => (ThemePalette.ExceededBack, ThemePalette.ExceededFore),
         _ => (ThemePalette.SurfaceHover, ThemePalette.TextSecondary)
     };

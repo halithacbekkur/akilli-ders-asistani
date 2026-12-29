@@ -759,7 +759,7 @@ public sealed class AiAssistantView : XtraUserControl
 
     private void ApplyContextToUi(AiAcademicContextDto ctx)
     {
-        _ctxRateValue.Text = $"%{ctx.AttendanceRatePercent:0.#}";
+        _ctxRateValue.Text = AkilliAsistan.Services.Implementations.LessonStatusHelper.FormatAttendanceRatePercent(ctx.AttendanceRatePercent);
         _ctxRateValue.Appearance.ForeColor = ThemePalette.Primary;
 
         _ctxRiskValue.Text = $"{ctx.RiskyCourseCount} ders";

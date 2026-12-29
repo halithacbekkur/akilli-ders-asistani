@@ -167,7 +167,7 @@ public sealed class CompactListCardControl : Control
                 g.FillPath(barBrush, barPath);
             }
 
-            int badgeReserve = string.IsNullOrEmpty(item.BadgeText) ? 0 : 96;
+            int badgeReserve = string.IsNullOrEmpty(item.BadgeText) ? 0 : 118;
             int textX = pad + 16;
             int textW = Math.Max(60, Width - textX - badgeReserve - pad);
 
@@ -198,7 +198,7 @@ public sealed class CompactListCardControl : Control
                     _ => (p.SurfaceSubtle, p.TextSecondary)
                 };
                 var bSize = TextRenderer.MeasureText(item.BadgeText, ThemeTypography.Caption);
-                int pillW = Math.Min(94, bSize.Width + 16);
+                int pillW = Math.Min(116, bSize.Width + 16);
                 DesignSystem.DrawPill(g, Width - pad - pillW, midY - 11, pillW, 22, item.BadgeText, bBack, bFore);
             }
 

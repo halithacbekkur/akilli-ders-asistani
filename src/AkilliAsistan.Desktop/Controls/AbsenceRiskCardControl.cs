@@ -134,11 +134,14 @@ public sealed class AbsenceRiskCardControl : Control
             }
 
             var item = _items[i];
-            string riskLabel = DesignSystem.GetRiskLabel(item.RiskLevel);
+            int overflow = Math.Max(0, item.AbsentCount - item.MaxAllowedAbsences);
+            string riskLabel = item.RiskLevel == AbsenceRiskLevel.Exceeded && overflow > 0
+                ? $"Sınır Aşıldı +{overflow}"
+                : DesignSystem.GetRiskLabel(item.RiskLevel);
             var (pillBack, pillFore) = DesignSystem.GetRiskColors(item.RiskLevel);
 
             var pillSize = TextRenderer.MeasureText(riskLabel, ThemeTypography.Caption);
-            int pillW = Math.Min(92, pillSize.Width + 16);
+            int pillW = Math.Min(126, pillSize.Width + 16);
             int pillX = Width - pad - pillW;
 
             string ratioText = $"{item.AbsentCount} / {item.MaxAllowedAbsences}";
@@ -179,8 +182,8 @@ public sealed class AbsenceRiskCardControl : Control
             bool isDark = ThemePalette.CurrentMode == AppThemeMode.Dark;
             Color fillColor = item.RiskLevel switch
             {
-                AbsenceRiskLevel.Exceeded or AbsenceRiskLevel.Critical => isDark ? Color.FromArgb(239, 68, 68) : p.CriticalFore,
-                AbsenceRiskLevel.Warning => isDark ? Color.FromArgb(245, 158, 11) : p.WarningFore,
+                AbsenceRiskLevel.Exceeded => isDark ? Color.FromArgb(239, 68, 68) : p.CriticalFore,
+                AbsenceRiskLevel.Critical or AbsenceRiskLevel.Warning => isDark ? ColorTranslator.FromHtml("#F59E0B") : ColorTranslator.FromHtml("#E07A16"),
                 _ => p.Primary
             };
 

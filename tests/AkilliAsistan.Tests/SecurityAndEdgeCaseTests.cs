@@ -166,4 +166,43 @@ public sealed class SecurityAndEdgeCaseTests
         Assert.Equal(0, dispatched);
         Assert.Empty(channel.Sent);
     }
+
+    [Theory]
+    [InlineData(94, "1 saat 34 dakika")]
+    [InlineData(60, "1 saat")]
+    [InlineData(45, "45 dakika")]
+    [InlineData(0, "1 dakika")]
+    public void LessonStatusHelper_FormatCountdownTurkish_ReturnsHumanFriendlyText(int minutes, string expected)
+    {
+        Assert.Equal(expected, LessonStatusHelper.FormatCountdownTurkish(minutes));
+    }
+
+    [Fact]
+    public void LessonStatusHelper_FormatDeadlineBadge_DistinguishesOverdueTodayAndUpcoming()
+    {
+        var today = new DateTime(2026, 12, 29, 9, 0, 0);
+
+        var overdue = LessonStatusHelper.FormatDeadlineBadge(new DateTime(2026, 12, 22, 18, 0, 0), today);
+        Assert.True(overdue.IsOverdue);
+        Assert.Equal("7 gün gecikti", overdue.BadgeText);
+        Assert.Equal(-7, overdue.DaysDiff);
+
+        var sameDay = LessonStatusHelper.FormatDeadlineBadge(new DateTime(2026, 12, 29, 23, 59, 0), today);
+        Assert.False(sameDay.IsOverdue);
+        Assert.Equal("Bugün", sameDay.BadgeText);
+
+        var upcoming = LessonStatusHelper.FormatDeadlineBadge(new DateTime(2027, 1, 3, 12, 0, 0), today);
+        Assert.False(upcoming.IsOverdue);
+        Assert.Equal("5 gün kaldı", upcoming.BadgeText);
+    }
+
+    [Theory]
+    [InlineData(74.6, "%74.6")]
+    [InlineData(74.64, "%74.6")]
+    [InlineData(100.0, "%100")]
+    [InlineData(0.0, "%0")]
+    public void LessonStatusHelper_FormatAttendanceRatePercent_UsesConsistentDotDecimalFormat(double rate, string expected)
+    {
+        Assert.Equal(expected, LessonStatusHelper.FormatAttendanceRatePercent(rate));
+    }
 }

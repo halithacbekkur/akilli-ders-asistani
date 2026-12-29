@@ -242,8 +242,8 @@ public sealed class DashboardView : XtraUserControl
         int totalAttended = courses.Sum(c => c.Stats.AttendedCount);
         int totalAbsent = courses.Sum(c => c.Stats.AbsentCount);
         double rate = (totalAttended + totalAbsent) > 0
-            ? Math.Round(totalAttended * 100.0 / (totalAttended + totalAbsent), 0)
-            : 100;
+            ? Math.Round(totalAttended * 100.0 / (totalAttended + totalAbsent), 1)
+            : 100.0;
 
         _todayLessonsCard.SetIconKpi("schedule", summary.TodaySlots.Count.ToString(), "Bugünkü Ders", KpiCardTone.Primary);
         _pendingAttendanceCard.SetIconKpi("courses", courses.Count.ToString(), "Toplam Ders", KpiCardTone.NeutralInLight);
@@ -269,7 +269,7 @@ public sealed class DashboardView : XtraUserControl
         var nextSlot = summary.TodaySlots.FirstOrDefault(s => s.StartTime > nowTime);
         bool hasPendingAttendance = summary.PendingAttendances.Count > 0;
         string calloutTitle = nextSlot is not null
-            ? $"Sonraki dersine {Math.Max(1, (int)Math.Ceiling((nextSlot.StartTime - nowTime).TotalMinutes))} dakika kaldı."
+            ? $"Sonraki dersine {LessonStatusHelper.FormatCountdownTurkish(Math.Max(1, (int)Math.Ceiling((nextSlot.StartTime - nowTime).TotalMinutes)))} kaldı."
             : (hasPendingAttendance
                 ? $"Bugün kalan ders yok · {summary.PendingAttendances.Count} bekleyen yoklama var."
                 : "Bugün için kalan ders bulunmuyor.");
@@ -300,24 +300,27 @@ public sealed class DashboardView : XtraUserControl
         var upcomingCombined = new List<(DateTime Due, CompactListItem Item)>();
         foreach (var e in summary.UpcomingExams)
         {
-            int daysLeft = Math.Max(0, (e.ExamDate.Date - now.Date).Days);
+            var (badgeText, isOverdue, daysDiff) = LessonStatusHelper.FormatDeadlineBadge(e.ExamDate, now);
             string title = string.IsNullOrWhiteSpace(e.CourseName)
                 ? e.Title
                 : $"{e.Title} · {e.CourseName}";
             upcomingCombined.Add((e.ExamDate, new CompactListItem(
                 title,
                 $"Sınav · {e.ExamDate.ToString("dd MMMM · HH:mm", tr)}",
-                $"{daysLeft} gün kaldı",
-                daysLeft <= 6 ? CompactBadgeTone.Critical : CompactBadgeTone.Info)));
+                badgeText,
+                isOverdue || daysDiff <= 6 ? CompactBadgeTone.Critical : CompactBadgeTone.Info)));
         }
         foreach (var a in summary.PendingAssignments)
         {
-            int daysLeft = Math.Max(0, (a.DueDate.Date - now.Date).Days);
+            var (badgeText, isOverdue, daysDiff) = LessonStatusHelper.FormatDeadlineBadge(a.DueDate, now);
+            CompactBadgeTone tone = isOverdue
+                ? CompactBadgeTone.Critical
+                : (daysDiff <= 4 ? CompactBadgeTone.Warning : CompactBadgeTone.Safe);
             upcomingCombined.Add((a.DueDate, new CompactListItem(
                 a.Title,
                 $"Ödev · {a.DueDate.ToString("dd MMMM · HH:mm", tr)}",
-                $"{daysLeft} gün kaldı",
-                daysLeft <= 4 ? CompactBadgeTone.Warning : CompactBadgeTone.Safe)));
+                badgeText,
+                tone)));
         }
 
         var sortedUpcoming = upcomingCombined
@@ -378,7 +381,7 @@ public sealed class DashboardView : XtraUserControl
 
         var nextSlot = rawPreviewSlots.FirstOrDefault(s => s.Start > nowTime);
         string calloutTitle = nextSlot.Id != 0
-            ? $"Sonraki dersine {Math.Max(1, (int)Math.Ceiling((nextSlot.Start - nowTime).TotalMinutes))} dakika kaldı."
+            ? $"Sonraki dersine {LessonStatusHelper.FormatCountdownTurkish(Math.Max(1, (int)Math.Ceiling((nextSlot.Start - nowTime).TotalMinutes)))} kaldı."
             : (pendingCount > 0 ? $"Bugün {pendingCount} dersin yoklaması bekleniyor." : "Bugün için kalan ders bulunmuyor.");
         string calloutSub = nextSlot.Id != 0
             ? $"{nextSlot.Course} • {nextSlot.Room} ({nextSlot.Start:HH\\:mm})"

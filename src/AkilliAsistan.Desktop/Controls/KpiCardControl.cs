@@ -1,5 +1,6 @@
 using System.Drawing.Drawing2D;
 using AkilliAsistan.Desktop.Theme;
+using AkilliAsistan.Services.Implementations;
 using DevExpress.Utils.Svg;
 
 namespace AkilliAsistan.Desktop.Controls;
@@ -64,7 +65,7 @@ public sealed class KpiCardControl : Control
     {
         _isRingMode = true;
         _ringPercent = Math.Clamp(percent, 0, 100);
-        _valueText = $"%{Math.Round(_ringPercent)}";
+        _valueText = LessonStatusHelper.FormatAttendanceRatePercent(_ringPercent);
         _labelText = labelText;
         Invalidate();
     }
