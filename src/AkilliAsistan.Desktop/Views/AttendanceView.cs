@@ -136,7 +136,7 @@ public sealed class AttendanceView : XtraUserControl
             Padding = Padding.Empty
         };
 
-        _markAttendedBtn = new SimpleButton { Text = "Katıldım", Width = 108, AllowFocus = false };
+        _markAttendedBtn = new SimpleButton { Text = "Katıldım", Width = 108, Margin = Padding.Empty, AllowFocus = false };
         _markAttendedBtn.ImageOptions.SvgImageSize = new Size(13, 13);
         _markAttendedBtn.Click += async (_, _) => await MarkPendingAsync(AttendanceStatus.Attended);
 
@@ -191,7 +191,7 @@ public sealed class AttendanceView : XtraUserControl
             Padding = Padding.Empty
         };
 
-        _addManualBtn = new SimpleButton { Text = "Manuel Ekle", Width = 134, AllowFocus = false };
+        _addManualBtn = new SimpleButton { Text = "Manuel Ekle", Width = 134, Margin = Padding.Empty, AllowFocus = false };
         _addManualBtn.ImageOptions.SvgImageSize = new Size(14, 14);
         _addManualBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
         _addManualBtn.ImageOptions.ImageToTextIndent = 6;

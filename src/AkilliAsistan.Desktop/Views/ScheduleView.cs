@@ -66,7 +66,7 @@ public sealed class ScheduleView : XtraUserControl
         };
 
         _gridModeButton = new SimpleButton { Text = "Haftalık Izgara", Width = 120, Margin = new Padding(0, 0, 8, 0), AllowFocus = false };
-        _listModeButton = new SimpleButton { Text = "Liste Tablosu", Width = 110, AllowFocus = false };
+        _listModeButton = new SimpleButton { Text = "Liste Tablosu", Width = 110, Margin = Padding.Empty, AllowFocus = false };
         _gridModeButton.Click += (_, _) => SetViewMode(listMode: false);
         _listModeButton.Click += (_, _) => SetViewMode(listMode: true);
         leftFlow.Controls.Add(_gridModeButton);
@@ -81,7 +81,7 @@ public sealed class ScheduleView : XtraUserControl
             Padding = Padding.Empty
         };
 
-        _addButton = new SimpleButton { Text = "Oturum Ekle", Width = 126, AllowFocus = false };
+        _addButton = new SimpleButton { Text = "Oturum Ekle", Width = 126, Margin = Padding.Empty, AllowFocus = false };
         _addButton.ImageOptions.SvgImageSize = new Size(14, 14);
         _addButton.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
         _addButton.ImageOptions.ImageToTextIndent = 6;

@@ -59,7 +59,7 @@ public sealed class ExamsView : XtraUserControl
             Padding = Padding.Empty
         };
 
-        _addBtn = new SimpleButton { Text = "Sınav Ekle", Width = 116, AllowFocus = false };
+        _addBtn = new SimpleButton { Text = "Sınav Ekle", Width = 116, Margin = Padding.Empty, AllowFocus = false };
         _addBtn.ImageOptions.SvgImageSize = new Size(14, 14);
         _addBtn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
         _addBtn.ImageOptions.ImageToTextIndent = 6;
