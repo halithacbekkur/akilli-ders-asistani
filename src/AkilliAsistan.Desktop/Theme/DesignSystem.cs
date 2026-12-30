@@ -465,6 +465,20 @@ public static class DesignSystem
 
     public static Icon CreateAppIcon()
     {
+        try
+        {
+            using var stream = typeof(DesignSystem).Assembly
+                .GetManifestResourceStream("AkilliAsistan.Desktop.Assets.app.ico");
+            if (stream is not null)
+            {
+                return new Icon(stream);
+            }
+        }
+        catch
+        {
+            // Kaynak yüklenemezse yerleşik fallback ikonu üretilir
+        }
+
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
