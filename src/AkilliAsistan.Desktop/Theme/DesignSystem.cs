@@ -115,6 +115,11 @@ public static class DesignSystem
             view.OptionsBehavior.Editable = false;
             view.OptionsSelection.EnableAppearanceFocusedCell = false;
             view.FocusRectStyle = DrawFocusRectStyle.None;
+            view.OptionsCustomization.AllowQuickHideColumns = false;
+            view.OptionsCustomization.AllowColumnMoving = false;
+            view.OptionsCustomization.AllowGroup = false;
+            view.OptionsMenu.EnableColumnMenu = false;
+            view.OptionsMenu.EnableGroupPanelMenu = false;
 
             view.RowHeight = ThemeSpacing.GridRowHeight;
             view.ColumnPanelRowHeight = ThemeSpacing.GridHeaderHeight;
