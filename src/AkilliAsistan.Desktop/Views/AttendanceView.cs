@@ -74,7 +74,7 @@ public sealed class AttendanceView : XtraUserControl
             Padding = Padding.Empty
         };
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86f));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104f));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 42f));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 58f));
 
@@ -94,8 +94,8 @@ public sealed class AttendanceView : XtraUserControl
         _kpiStrip.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         _totalCoursesKpi = new AttendanceKpiCard("Takip Edilen Ders", "courses") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
-        _exceededKpi = new AttendanceKpiCard("Sınır Aşılan / Son Sınır", "bell") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
-        _warningKpi = new AttendanceKpiCard("Dikkat Gerektiren", "clock") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
+        _exceededKpi = new AttendanceKpiCard("Sınır Aşıldı", "bell") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
+        _warningKpi = new AttendanceKpiCard("Son Sınır / Dikkat", "clock") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, ThemeSpacing.ItemGap, 0) };
         _safeKpi = new AttendanceKpiCard("Güvenli Ders", "attendance") { Dock = DockStyle.Fill, Margin = Padding.Empty };
 
         _kpiStrip.Controls.Add(_totalCoursesKpi, 0, 0);
@@ -293,8 +293,8 @@ public sealed class AttendanceView : XtraUserControl
         _courses = await _courseService.GetAllForUserAsync(userId);
 
         _totalCoursesKpi.SetValue(_courses.Count);
-        _exceededKpi.SetValue(_courses.Count(c => c.Stats.RiskLevel is AbsenceRiskLevel.Critical or AbsenceRiskLevel.Exceeded));
-        _warningKpi.SetValue(_courses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Warning));
+        _exceededKpi.SetValue(_courses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Exceeded));
+        _warningKpi.SetValue(_courses.Count(c => c.Stats.RiskLevel is AbsenceRiskLevel.Critical or AbsenceRiskLevel.Warning));
         _safeKpi.SetValue(_courses.Count(c => c.Stats.RiskLevel == AbsenceRiskLevel.Safe));
 
         _suppressFilterEvent = true;
@@ -587,21 +587,32 @@ public sealed class AttendanceView : XtraUserControl
             g.FillPath(fill, path);
             g.DrawPath(border, path);
 
+            int textW = Math.Max(40, Width - 56);
+            var measureFlags = TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+            Size titleSize = TextRenderer.MeasureText(g, _title, ThemeTypography.Caption, new Size(textW, 40), measureFlags);
+            string valueText = _value.ToString();
+            Size valueSize = TextRenderer.MeasureText(g, valueText, ThemeTypography.KpiValue, new Size(textW, 80), measureFlags);
+
+            int titleH = titleSize.Height + 2;
+            int valueH = valueSize.Height + 6;
+            int gap = 2;
+            int topY = Math.Max(8, (Height - (titleH + gap + valueH)) / 2);
+
             TextRenderer.DrawText(
                 g,
                 _title,
                 ThemeTypography.Caption,
-                new Rectangle(16, 12, Math.Max(40, Width - 56), 18),
+                new Rectangle(16, topY, textW, titleH),
                 p.TextSecondary,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
             TextRenderer.DrawText(
                 g,
-                _value.ToString(),
+                valueText,
                 ThemeTypography.KpiValue,
-                new Rectangle(16, 30, Math.Max(40, Width - 56), 36),
+                new Rectangle(16, topY + titleH + gap, textW, valueH),
                 _valueColor == Color.Empty ? p.TextPrimary : _valueColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
             var svg = SvgIcons.Get(_iconKey, _iconColor == Color.Empty ? p.Primary : _iconColor);
             using var bmp = SvgBitmap.Create(svg).Render(new Size(20, 20), null);

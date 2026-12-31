@@ -102,7 +102,7 @@ public sealed class ProfileView : XtraUserControl
         };
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 128f));
-        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88f));
+        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 102f));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         // 1) Üst Hero Profil Kartı
@@ -824,25 +824,35 @@ public sealed class ProfileView : XtraUserControl
                 g.DrawPath(border, path);
             }
 
+            int textW = Math.Max(40, Width - 52);
+            var measureFlags = TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+            Size titleSize = TextRenderer.MeasureText(g, _title, ThemeTypography.Caption, new Size(textW, 40), measureFlags);
+            Size valueSize = TextRenderer.MeasureText(g, _value, ThemeTypography.KpiValue, new Size(textW, 80), measureFlags);
+
+            int titleH = titleSize.Height + 2;
+            int valueH = valueSize.Height + 6;
+            int gap = 2;
+            int topY = Math.Max(8, (Height - (titleH + gap + valueH)) / 2);
+
             TextRenderer.DrawText(
                 g,
                 _title,
                 ThemeTypography.Caption,
-                new Rectangle(14, 12, Width - 52, 18),
+                new Rectangle(14, topY, textW, titleH),
                 p.TextSecondary,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
             TextRenderer.DrawText(
                 g,
                 _value,
                 ThemeTypography.KpiValue,
-                new Rectangle(14, 32, Width - 52, 34),
+                new Rectangle(14, topY + titleH + gap, textW, valueH),
                 _accentColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
             var svg = SvgIcons.Get(_iconKey, _accentColor);
             using var bmp = DevExpress.Utils.Svg.SvgBitmap.Create(svg).Render(new Size(18, 18), null);
-            g.DrawImage(bmp, Width - 34, 28, 18, 18);
+            g.DrawImage(bmp, Width - 34, (Height - 18) / 2, 18, 18);
         }
     }
 }
